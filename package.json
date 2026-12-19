@@ -1,0 +1,9 @@
+{
+  "name": "kotyacha-poliana",
+  "version": "1.0.0",
+  "description": "Котяча поляна: браузерна гра, режим онлайн для до 8 гравців",
+  "main": "server.js",
+  "scripts": { "start": "node server.js" },
+  "engines": { "node": ">=18" },
+  "license": "MIT"
+}
