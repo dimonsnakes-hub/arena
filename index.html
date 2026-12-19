@@ -146,6 +146,8 @@
   .seg button { border: 0; border-radius: 0; align-self: auto; padding: 6px 14px; }
   .seg button[aria-pressed="true"] { background: var(--accent); color: #12200a; font-weight: 700; }
   #net-status { color: var(--muted); font-size: 14px; min-width: 0; overflow-wrap: anywhere; }
+  #net-ping { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  #net-ping:empty { display: none; }
   #net-status.ok { color: var(--accent); }
   #net-status.bad { color: var(--warn); }
   .lobby label { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; }
@@ -165,7 +167,7 @@
         <button id="m-solo" type="button" aria-pressed="true">Проти бота</button>
         <button id="m-online" type="button" aria-pressed="false">Онлайн</button>
       </div>
-      <span id="net-status" role="status">Гра проти бота. Для гри з друзями оберіть «Онлайн».</span>
+      <span id="net-ping" aria-live="off"></span><span id="net-status" role="status">Гра проти бота. Для гри з друзями оберіть «Онлайн».</span>
     </div>
     <form id="room-form" class="lobby-row" hidden>
       <label for="room-code">Код кімнати <input id="room-code" type="text" maxlength="24" autocomplete="off" spellcheck="false"></label>
@@ -209,10 +211,11 @@
   'use strict';
   const COLS = 10, ROWS = 6, CW = 100, CH = 1000 / 6, W = COLS * CW, H = ROWS * CH, U = 1.2; // the field is 1000 x 1000, U scales cats and arrows
   const HP_MAX = 100;
+  const ATK_COST = 1.5; // every swing costs the attacker this much energy
   const STAT_DEFS = [['hit', 'Удар'], ['def', 'Захист'], ['aim', 'Стрілка'], ['back', 'Зад'], ['regen', 'Регенерація']];
   const mkStats = () => ({ hit: 20, def: 20, aim: 20, back: 20, regen: 20 });
   // Damage in energy points (of 100) with 0 in Hit against a target with 0 in Defense.
-  const MULT = { tail: 5.3, paws: 7.95, back: 11.9, face: 19.85, belly: 23.9, neck: 30.5, throat: 43.7 };
+  const MULT = { tail: 5.3, paws: 7.95, back: 11.9, face: 19.85, belly: 23.9, neck: 30.5, throat: 37 };
   const PART_UA = { tail: 'Хвіст', paws: 'Лапи', back: 'Спина', face: 'Морда', belly: 'Живіт', neck: 'Шия', throat: 'Горло' };
   const show = { grid: true, ai: true };
   const rad = d => d * Math.PI / 180;
@@ -295,9 +298,7 @@ function hopTime(diff, back, fastDiag) {
     const dc = def.col - att.col, dr = def.row - att.row;
     if (Math.max(Math.abs(dc), Math.abs(dr)) !== 1) return false;
     if (dc && dr) return rangeDist(att.a, DIAG[dc + ',' + dr]) === 0;
-    if (!dc) return inFree(att.a, FREE[dc + ',' + dr]);
-    if (Object.values(DIAG).some(r => rangeDist(att.a, r) === 0)) return false;
-    return angDiff(att.a, norm(deg(Math.atan2(-dr, -dc)))) <= 88;
+    return inFree(att.a, FREE[dc + ',' + dr]);   // a neighbour on a side, above or below: the arrow must be in that side's own sector
   }
 
   // Damage of a hit that already passed canHit. Used for the bot and for hits received from other players.
@@ -312,7 +313,9 @@ function hopTime(diff, back, fastDiag) {
     return { part, blocked, dmg };
   }
   function strike(att, def, who) {
+    if (att.hp <= 0) return;
     att.atkFx = 0.18;
+    att.hp = Math.max(0, att.hp - ATK_COST);
     if (!canHit(att, def)) {
       fx.push({ x: att.x, y: att.y - 76, t: 0.7, text: 'мимо', color: '#e7ecde' });
       if (who === 'me') log('Ви: промах');
@@ -553,6 +556,13 @@ function hopTime(diff, back, fastDiag) {
     if (c.atkCd > 0) c.atkCd -= dt;
     if (c.atkFx > 0) c.atkFx -= dt;
     if (c.dead > 0) { c.dead -= dt; if (c.dead <= 0) c.hp = HP_MAX; return false; }
+    if (c.hp <= 0) {
+      // A knocked-out cat gets ALL of its energy back 5 s after the knockout.
+      if (!(c.koT > 0)) c.koT = 5;
+      c.koT -= dt;
+      if (c.koT <= 0) { c.hp = HP_MAX; c.koT = 0; c.regenT = 0; }
+      return true;
+    }
     c.regenT += dt;
     if (c.regenT >= 5) { c.regenT -= 5; if (c.hp < HP_MAX) c.hp = Math.min(HP_MAX, c.hp + 6.66 + c.stats.regen * 0.334); }
     return true;
@@ -565,12 +575,13 @@ function hopTime(diff, back, fastDiag) {
     // Angle between the hop and the arrow. A diagonal hop is free while the arrow is in its sector, a straight hop while the
     // arrow is between the two diagonals on that side; an arrow on the neighbouring diagonal counts as 45 deg.
     let diff;
-    if (mx && my) diff = rangeDist(c.a, DIAG[mx + ',' + my]) === 0 ? 0 : angDiff(c.a, ma);
+    if (mx && my) diff = rangeDist(c.a, DIAG[mx + ',' + my]) === 0 ? 0 : (inFree(c.a, FREE[mx + ',0']) || inFree(c.a, FREE['0,' + my])) ? 45 : angDiff(c.a, ma);
     else if (inFree(c.a, FREE[mx + ',' + my])) diff = 0;
     else if (Object.values(DIAG).some(r => rangeDist(c.a, r) === 0 && angDiff(ma, (r[0] + r[1]) / 2) < 90)) diff = 45;
     else diff = angDiff(ma, c.a);
     const t = hopTime(diff, c.stats.back, mx && my && diff === 0);
     c.hop = { t: 0, x0: c.x, y0: c.y, x1: (nc + 0.5) * CW, y1: (nr + 0.5) * CH };
+    c.prev = { col: c.col, row: c.row };
     c.col = nc; c.row = nr;
     c.hop.dur = Math.min(0.1, t * 0.6);
     c.moveCd = t; c.lastPen = Math.max(0, t - 0.35);
@@ -595,7 +606,7 @@ function hopTime(diff, back, fastDiag) {
     me.block = !!keys.KeyK;
     stepHop(me, dt);
     // About 4 hits a second; holding I repeats the hit. No hits while the block is up or the arrow is turning.
-    if ((keys.KeyI || tapped.KeyI) && !me.block && !keys.KeyJ && !keys.KeyL && me.atkCd <= 0) { me.atkCd = 0.27; if (mode === 'solo') strike(me, en, 'me'); else onlineAttack(); }
+    if ((keys.KeyI || tapped.KeyI) && me.hp > 0 && !me.block && !keys.KeyJ && !keys.KeyL && me.atkCd <= 0) { me.atkCd = 0.27; if (mode === 'solo') strike(me, en, 'me'); else onlineAttack(); }
     const k = c => keys[c] || tapped[c];
     const mx = (k('KeyD') || k('KeyE') || k('KeyX') ? 1 : 0) - (k('KeyA') || k('KeyQ') || k('KeyZ') ? 1 : 0);
     const my = (k('KeyS') || k('KeyZ') || k('KeyX') ? 1 : 0) - (k('KeyW') || k('KeyQ') || k('KeyE') ? 1 : 0);
@@ -625,12 +636,12 @@ function hopTime(diff, back, fastDiag) {
     const cc = me.col - en.col, cr = me.row - en.row;
     if (!en.hop && en.moveCd <= 0 && Math.max(Math.abs(cc), Math.abs(cr)) > 1) tryHop(en, Math.sign(cc), Math.sign(cr), me);
     a.cd -= dt;
-    if (a.cd <= 0 && !en.rotating && canHit(en, me)) { a.cd = 0.27; strike(en, me, 'en'); }
+    if (a.cd <= 0 && en.hp > 0 && !en.rotating && canHit(en, me)) { a.cd = 0.27; strike(en, me, 'en'); }
   }
 
   function update(dt) {
     updateMe(dt);
-    if (mode === 'solo') updateEnemy(dt); else others.forEach(o => updateRemote(o, dt));
+    if (mode === 'solo') updateEnemy(dt); else { others.forEach(o => updateRemote(o, dt)); if (net.open) resolveClash(); }
     for (let i = fx.length - 1; i >= 0; i--) { fx[i].t -= dt; fx[i].y -= 20 * dt; if (fx[i].t <= 0) fx.splice(i, 1); }
     setText(hHp, Math.round(me.hp) + ' / ' + HP_MAX);
     setText(hEhp, mode === 'solo' ? Math.round(en.hp) + ' / ' + HP_MAX : others.length ? others.map(o => label(o) + ' ' + Math.round(o.hp)).join(' · ') : 'нікого немає');
@@ -666,7 +677,7 @@ function hopTime(diff, back, fastDiag) {
 
   /* ---------- Online play ---------- */
   const SPAWN = [[2, 3], [7, 3], [4, 1], [5, 4], [1, 1], [8, 1], [1, 5], [8, 5]];
-  const net = { ws: null, id: null, room: null, slot: 0, timer: 0, open: false };
+  const net = { ws: null, id: null, room: null, slot: 0, timer: 0, pt: 0, open: false, q: 0, pending: new Map(), rtt: 0 };
   const $ = id => document.getElementById(id);
   const label = c => c.net ? 'Г' + (c.slot + 1) : 'ворог';
   const finite = (v, lo, hi, d) => (typeof v === 'number' && isFinite(v)) ? clamp(v, lo, hi) : d;
@@ -703,11 +714,37 @@ function hopTime(diff, back, fastDiag) {
       a: Math.round(me.a * 10) / 10, hp: Math.round(me.hp * 10) / 10, b: me.block ? 1 : 0, d: me.dir, st: me.stats });
   }
   function onlineAttack() {
+    if (me.hp <= 0) return;
     me.atkFx = 0.18;
+    me.hp = Math.max(0, me.hp - ATK_COST);
     const cand = others.filter(o => canHit(me, o));
     const tgt = cand.find(o => o.hp > 0) || cand[0];
+    const q = ++net.q, now = performance.now();
     if (!tgt) { fx.push({ x: me.x, y: me.y - 76, t: 0.7, text: 'мимо', color: '#e7ecde' }); log('Ви: промах'); }
-    sendNet({ t: 'strike', tg: tgt ? tgt.id : null, a: Math.round(me.a * 10) / 10, col: me.col, row: me.row, hit: me.stats.hit });
+    else {
+      // Show the hit at once; the defender's answer (with the same q) only confirms it, and the next state corrects the energy.
+      const { part, blocked, dmg } = computeHit(me, tgt);
+      const was = tgt.hp;
+      tgt.hp = Math.max(0, tgt.hp - dmg); tgt.hpHold = now + 700;
+      net.pending.set(q, now);
+      for (const [k, t0] of net.pending) if (now - t0 > 5000) net.pending.delete(k);
+      showResult(net.id, tgt.id, part, dmg, blocked, was > 0 && tgt.hp <= 0);
+    }
+    sendNet({ t: 'strike', q, tg: tgt ? tgt.id : null, a: Math.round(me.a * 10) / 10, col: me.col, row: me.row, hit: me.stats.hit });
+  }
+  // Two cats that hopped into one cell at the same moment: the one with the larger id hops back.
+  function resolveClash() {
+    const o = others.find(x => x.col === me.col && x.row === me.row);
+    if (!o || !(net.id > o.id)) return;
+    const free = (c, r) => c >= 0 && c < COLS && r >= 0 && r < ROWS && !others.some(x => x.col === c && x.row === r);
+    let t = me.prev && free(me.prev.col, me.prev.row) ? me.prev : null;
+    for (let d = 1; d <= 2 && !t; d++) for (let dc = -d; dc <= d && !t; dc++) for (let dr = -d; dr <= d; dr++) {
+      if ((dc || dr) && free(me.col + dc, me.row + dr)) { t = { col: me.col + dc, row: me.row + dr }; break; }
+    }
+    if (!t) return;
+    me.hop = { t: 0, x0: me.x, y0: me.y, x1: (t.col + 0.5) * CW, y1: (t.row + 0.5) * CH, dur: 0.12 };
+    me.col = t.col; me.row = t.row; me.moveCd = Math.max(me.moveCd, 0.2); me.prev = null;
+    log('Клітинку вже зайняв ' + label(o));
   }
   const nameOf = id => id === net.id ? 'Ви' : (others.find(o => o.id === id) ? label(others.find(o => o.id === id)) : '?');
   function showResult(attId, defId, part, dmg, blocked, ko) {
@@ -731,7 +768,7 @@ function hopTime(diff, back, fastDiag) {
     const ko = was > 0 && me.hp <= 0;
     if (ko) me.regenT = 0;
     showResult(m.from, net.id, part, dmg, blocked, ko);
-    sendNet({ t: 'result', att: m.from, part, dmg: Math.round(dmg * 100) / 100, blocked, ko });
+    sendNet({ t: 'result', att: m.from, q: m.q, part, dmg: Math.round(dmg * 100) / 100, blocked, ko });
     sendState();
   }
   function onNet(m) {
@@ -743,6 +780,7 @@ function hopTime(diff, back, fastDiag) {
         log('Ви в кімнаті ' + net.room + ', ви Г' + (m.slot + 1));
         refreshStatus(); sendState();
         clearInterval(net.timer); net.timer = setInterval(sendState, 50);
+        clearInterval(net.pt); net.pt = setInterval(() => sendNet({ t: 'ping', ts: Date.now() }), 2000); sendNet({ t: 'ping', ts: Date.now() });
         break;
       case 'join': {
         addRemote(m.id, finite(m.slot, 0, 99, 0));
@@ -763,12 +801,14 @@ function hopTime(diff, back, fastDiag) {
         o.col = Math.round(finite(m.col, 0, COLS - 1, o.col)); o.row = Math.round(finite(m.row, 0, ROWS - 1, o.row));
         o.tx = finite(m.x, 0, W, o.tx); o.ty = finite(m.y, 0, H, o.ty);
         if (o.fresh) { o.x = o.tx; o.y = o.ty; o.fresh = false; }
-        o.a = finite(m.a, 0, 360, o.a); o.hp = finite(m.hp, 0, HP_MAX, o.hp); o.block = !!m.b; o.dir = m.d < 0 ? -1 : 1;
+        o.a = finite(m.a, 0, 360, o.a); { const hp = finite(m.hp, 0, HP_MAX, o.hp); if (!(o.hpHold > performance.now() && hp > o.hp)) o.hp = hp; } o.block = !!m.b; o.dir = m.d < 0 ? -1 : 1;
         if (m.st && typeof m.st === 'object') STAT_DEFS.forEach(([k]) => { o.stats[k] = finite(m.st[k], 0, 100, o.stats[k]); });
         break;
       }
       case 'strike': onStrike(m); break;
+      case 'pong': net.rtt = Date.now() - m.ts; $('net-ping').textContent = 'пінг ' + net.rtt + ' мс'; break;
       case 'result':
+        if (m.att === net.id && net.pending.delete(m.q)) break;   // already shown when I swung
         if (PART_UA[m.part] && typeof m.dmg === 'number') showResult(m.att, m.from, m.part, clamp(m.dmg, 0, 999), !!m.blocked, !!m.ko);
         break;
     }
@@ -786,7 +826,7 @@ function hopTime(diff, back, fastDiag) {
     return base.replace(/\/+$/, '') + '/ws?room=' + encodeURIComponent(room);
   }
   function leaveRoom() {
-    clearInterval(net.timer);
+    clearInterval(net.timer); clearInterval(net.pt); net.pending.clear(); $('net-ping').textContent = '';
     const ws = net.ws; net.ws = null; net.open = false; net.id = null;
     if (ws) { try { ws.close(); } catch (e) { /* already closed */ } }
   }
@@ -819,7 +859,7 @@ function hopTime(diff, back, fastDiag) {
     ws.onmessage = ev => { if (ws !== net.ws) return; let m; try { m = JSON.parse(ev.data); } catch (e) { return; } if (m && typeof m === 'object') onNet(m); };
     ws.onclose = () => {
       if (ws !== net.ws) return;
-      clearInterval(net.timer); net.open = false; others.length = 0;
+      clearInterval(net.timer); clearInterval(net.pt); net.open = false; others.length = 0; $('net-ping').textContent = '';
       setStatus('З\u2019єднання втрачено. Натисніть «Приєднатися», щоб повторити.', 'bad');
     };
   }

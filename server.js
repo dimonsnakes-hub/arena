@@ -87,6 +87,7 @@ function onText(client, text) {
   let msg;
   try { msg = JSON.parse(text); } catch (_) { return; }
   if (!msg || typeof msg !== 'object' || typeof msg.t !== 'string') return;
+  if (msg.t === 'ping') { send(client, { t: 'pong', ts: msg.ts }); return; }
   relay(client, msg);
 }
 
