@@ -9,7 +9,7 @@ const crypto = require('crypto');
 const PORT = process.env.PORT || 3000;
 const MAX_PLAYERS = 8;
 const MAX_MESSAGE = 4096;          // байтів на одне повідомлення
-const MAX_PER_SECOND = 120;        // повідомлень на секунду від одного гравця
+const MAX_PER_SECOND = 240;        // повідомлень на секунду від одного гравця
 const GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
 const ROOM_RE = /^[A-Za-z0-9_-]{1,24}$/;
 
@@ -90,26 +90,32 @@ function onText(client, text) {
   if (msg.t === 'mv') {   // a hop: the first cat to reach a cell keeps it, a later one is sent back
     const col = msg.col, row = msg.row;
     if (!Number.isInteger(col) || !Number.isInteger(row) || col < 0 || col > 9 || row < 0 || row > 5) return;
+    // The key is '' for the player's own cat or a bot id such as b3 (bots run on the room's host).
+    const key = typeof msg.b === 'string' && /^b\d{1,4}$/.test(msg.b) ? msg.b : '';
+    if (key && !client.cells.has(key) && client.cells.size > 9) return;
     const room = rooms.get(client.room);
-    const taken = (c, r) => [...room.values()].some(o => o !== client && o.cell && o.cell.col === c && o.cell.row === r);
-    const far = client.cell && Math.max(Math.abs(col - client.cell.col), Math.abs(row - client.cell.row)) > 1;
+    const taken = (c, r) => [...room.values()].some(o => [...o.cells].some(([k, cell]) => !(o === client && k === key) && cell.col === c && cell.row === r));
+    const mine = client.cells.get(key);
+    const far = mine && Math.max(Math.abs(col - mine.col), Math.abs(row - mine.row)) > 1;
+    const deny = (c, r) => send(client, key ? { t: 'deny', b: key, col: c, row: r } : { t: 'deny', col: c, row: r });
     if (taken(col, row) || far) {
-      if (client.cell) { send(client, { t: 'deny', col: client.cell.col, row: client.cell.row }); return; }
+      if (mine) { deny(mine.col, mine.row); return; }
       // a newcomer whose spawn cell is taken gets the nearest free cell
       for (let d = 1; d < 10; d++) for (let dc = -d; dc <= d; dc++) for (let dr = -d; dr <= d; dr++) {
         const c = col + dc, r = row + dr;
         if (c < 0 || c > 9 || r < 0 || r > 5 || taken(c, r)) continue;
-        client.cell = { col: c, row: r };
-        send(client, { t: 'deny', col: c, row: r });
-        relay(client, { t: 'mv', col: c, row: r });
+        client.cells.set(key, { col: c, row: r });
+        deny(c, r);
+        relay(client, key ? { t: 'mv', b: key, col: c, row: r } : { t: 'mv', col: c, row: r });
         return;
       }
       return;
     }
-    client.cell = { col, row };
+    client.cells.set(key, { col, row });
     relay(client, msg);
     return;
   }
+  if (msg.t === 'rmb') { if (typeof msg.b === 'string' && /^b\d{1,4}$/.test(msg.b)) client.cells.delete(msg.b); return; }
   if (msg.t === 'ping') { send(client, { t: 'pong', ts: msg.ts }); return; }
   relay(client, msg);
 }
@@ -126,7 +132,7 @@ server.on('upgrade', (req, socket) => {
   socket.setNoDelay(true);
 
   const client = { socket, open: true, room: code, id: crypto.randomBytes(4).toString('hex'), slot: 0,
-    buf: Buffer.alloc(0), frags: [], windowStart: 0, count: 0, lastSeen: Date.now() };
+    cells: new Map(), buf: Buffer.alloc(0), frags: [], windowStart: 0, count: 0, lastSeen: Date.now() };
   socket.on('error', () => closeClient(client));
   socket.on('close', () => { client.open = false; leave(client); });
 
@@ -135,10 +141,12 @@ server.on('upgrade', (req, socket) => {
   if (room.size >= MAX_PLAYERS) { send(client, { t: 'full' }); closeClient(client, 1008); return; }
   const used = new Set([...room.values()].map(c => c.slot));
   while (used.has(client.slot)) client.slot++;
-  const peers = [...room.values()].map(c => ({ id: c.id, slot: c.slot }));
+  room.seq = (room.seq || 0) + 1;
+  client.order = room.seq;          // join order: the earliest player still here is the room's host
+  const peers = [...room.values()].map(c => ({ id: c.id, slot: c.slot, order: c.order }));
   room.set(client.id, client);
-  send(client, { t: 'welcome', id: client.id, slot: client.slot, peers, max: MAX_PLAYERS });
-  for (const other of room.values()) if (other !== client) send(other, { t: 'join', id: client.id, slot: client.slot });
+  send(client, { t: 'welcome', id: client.id, slot: client.slot, order: client.order, peers, max: MAX_PLAYERS });
+  for (const other of room.values()) if (other !== client) send(other, { t: 'join', id: client.id, slot: client.slot, order: client.order });
 
   socket.on('data', chunk => {
     client.lastSeen = Date.now();
