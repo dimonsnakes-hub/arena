@@ -87,6 +87,29 @@ function onText(client, text) {
   let msg;
   try { msg = JSON.parse(text); } catch (_) { return; }
   if (!msg || typeof msg !== 'object' || typeof msg.t !== 'string') return;
+  if (msg.t === 'mv') {   // a hop: the first cat to reach a cell keeps it, a later one is sent back
+    const col = msg.col, row = msg.row;
+    if (!Number.isInteger(col) || !Number.isInteger(row) || col < 0 || col > 9 || row < 0 || row > 5) return;
+    const room = rooms.get(client.room);
+    const taken = (c, r) => [...room.values()].some(o => o !== client && o.cell && o.cell.col === c && o.cell.row === r);
+    const far = client.cell && Math.max(Math.abs(col - client.cell.col), Math.abs(row - client.cell.row)) > 1;
+    if (taken(col, row) || far) {
+      if (client.cell) { send(client, { t: 'deny', col: client.cell.col, row: client.cell.row }); return; }
+      // a newcomer whose spawn cell is taken gets the nearest free cell
+      for (let d = 1; d < 10; d++) for (let dc = -d; dc <= d; dc++) for (let dr = -d; dr <= d; dr++) {
+        const c = col + dc, r = row + dr;
+        if (c < 0 || c > 9 || r < 0 || r > 5 || taken(c, r)) continue;
+        client.cell = { col: c, row: r };
+        send(client, { t: 'deny', col: c, row: r });
+        relay(client, { t: 'mv', col: c, row: r });
+        return;
+      }
+      return;
+    }
+    client.cell = { col, row };
+    relay(client, msg);
+    return;
+  }
   if (msg.t === 'ping') { send(client, { t: 'pong', ts: msg.ts }); return; }
   relay(client, msg);
 }

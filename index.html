@@ -28,7 +28,7 @@
     padding-left: max(16px, env(safe-area-inset-left, 0px));
     padding-right: max(16px, env(safe-area-inset-right, 0px));
   }
-  .wrap { max-width: 1000px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
+  .wrap { max-width: 1320px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
   h1 {
     font-family: var(--font-display);
     font-weight: 500;
@@ -153,6 +153,11 @@
   .lobby label { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; }
   #room-code { width: 9em; text-transform: uppercase; background: var(--bg); color: var(--fg); border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; font: inherit; letter-spacing: 0.08em; }
   button[type="submit"] { background: var(--accent); color: #12200a; border-color: var(--accent); font-weight: 700; }
+  .play { display: grid; grid-template-columns: minmax(0, 1000px) minmax(210px, 1fr); gap: 14px; align-items: start; }
+  .play > .col { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+  .play .log { min-width: 0; }
+  .log li { overflow-wrap: anywhere; }
+  @media (max-width: 1150px) { .play { grid-template-columns: minmax(0, 1fr); } }
 </style>
 
 <main class="wrap">
@@ -176,6 +181,8 @@
     </form>
   </section>
 
+  <div class="play">
+  <div class="col">
   <div class="stage">
     <canvas id="field" tabindex="0" role="img" aria-label="Поле 10 на 6 клітинок із двома котами та стрілками енергії"></canvas>
   </div>
@@ -186,10 +193,12 @@
     <div><dt>Кут стрілки</dt><dd class="v" id="h-angle" style="margin:0">0°</dd></div>
     <div><dt>Стан</dt><dd class="v" id="h-state" style="margin:0">вільний</dd></div>
   </dl>
+  </div>
+  <div class="log" id="log" aria-live="off"><span class="k">Журнал ударів</span><ol id="log-list"></ol></div>
+  </div>
 
   <p class="hint"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> рух, діагоналі <kbd>Q</kbd> <kbd>E</kbd> <kbd>Z</kbd> <kbd>X</kbd>. Стрілка: <kbd>J</kbd> проти годинникової, <kbd>L</kbd> за годинниковою. <kbd>I</kbd> удар (не під час повороту стрілки), <kbd>K</kbd> блок (тримати). <kbd>G</kbd> сітка. Кіт стрибає по клітинках: уздовж стрілки швидко, а що більший кут до стрілки, то довший штраф. Прямо кіт біжить швидко, поки стрілка між двома діагоналями з того боку. По діагоналі швидко стрибати і бити можна лише коли стрілка в секторі цієї діагоналі. Клавіші працюють і з українською розкладкою.</p>
 
-  <div class="log" id="log" aria-live="off"><span class="k">Журнал ударів</span><ol id="log-list"></ol></div>
 
   <details>
     <summary>Параметри котів</summary>
@@ -282,7 +291,7 @@ function hopTime(diff, back, fastDiag) {
   const logLines = [];
   function log(text) {
     logLines.unshift(text);
-    if (logLines.length > 6) logLines.pop();
+    if (logLines.length > 16) logLines.pop();
     logList.textContent = '';
     logLines.forEach(l => { const li = document.createElement('li'); li.textContent = l; logList.appendChild(li); });
   }
@@ -315,12 +324,12 @@ function hopTime(diff, back, fastDiag) {
   function strike(att, def, who) {
     if (att.hp <= 0) return;
     att.atkFx = 0.18;
-    att.hp = Math.max(0, att.hp - ATK_COST);
     if (!canHit(att, def)) {
       fx.push({ x: att.x, y: att.y - 76, t: 0.7, text: 'мимо', color: '#e7ecde' });
       if (who === 'me') log('Ви: промах');
       return;
     }
+    att.hp = Math.max(0, att.hp - ATK_COST);   // only a swing that lands costs energy
     const { part, blocked, dmg } = computeHit(att, def);
     const was = def.hp;
     def.hp = Math.max(0, def.hp - dmg);
@@ -568,9 +577,15 @@ function hopTime(diff, back, fastDiag) {
     return true;
   }
   function tryHop(c, mx, my, other) {
+    // Pushing along a diagonal into a wall slides the cat along that wall; in a corner it stays.
+    if (mx && my) {
+      const bx = c.col + mx < 0 || c.col + mx >= COLS, by = c.row + my < 0 || c.row + my >= ROWS;
+      if (bx && by) return false;
+      if (bx) mx = 0; else if (by) my = 0;
+    }
     const nc = c.col + mx, nr = c.row + my;
     if (nc < 0 || nc >= COLS || nr < 0 || nr >= ROWS) return false;
-    if (others.some(o => o !== c && o.col === nc && o.row === nr)) return false;
+    if ([me, ...others].some(o => o !== c && o.col === nc && o.row === nr)) return false;
     const ma = norm(deg(Math.atan2(-my, -mx)));
     // Angle between the hop and the arrow. A diagonal hop is free while the arrow is in its sector, a straight hop while the
     // arrow is between the two diagonals on that side; an arrow on the neighbouring diagonal counts as 45 deg.
@@ -582,7 +597,9 @@ function hopTime(diff, back, fastDiag) {
     const t = hopTime(diff, c.stats.back, mx && my && diff === 0);
     c.hop = { t: 0, x0: c.x, y0: c.y, x1: (nc + 0.5) * CW, y1: (nr + 0.5) * CH };
     c.prev = { col: c.col, row: c.row };
+    if (c === me) { (me.left = me.left || []).push({ col: c.col, row: c.row, t: performance.now() }); if (me.left.length > 6) me.left.shift(); }
     c.col = nc; c.row = nr;
+    if (c === me && mode === 'online') sendNet({ t: 'mv', col: nc, row: nr });
     c.hop.dur = Math.min(0.1, t * 0.6);
     c.moveCd = t; c.lastPen = Math.max(0, t - 0.35);
     if (mx) c.dir = mx > 0 ? 1 : -1;
@@ -641,7 +658,7 @@ function hopTime(diff, back, fastDiag) {
 
   function update(dt) {
     updateMe(dt);
-    if (mode === 'solo') updateEnemy(dt); else { others.forEach(o => updateRemote(o, dt)); if (net.open) resolveClash(); }
+    if (mode === 'solo') updateEnemy(dt); else others.forEach(o => updateRemote(o, dt));
     for (let i = fx.length - 1; i >= 0; i--) { fx[i].t -= dt; fx[i].y -= 20 * dt; if (fx[i].t <= 0) fx.splice(i, 1); }
     setText(hHp, Math.round(me.hp) + ' / ' + HP_MAX);
     setText(hEhp, mode === 'solo' ? Math.round(en.hp) + ' / ' + HP_MAX : others.length ? others.map(o => label(o) + ' ' + Math.round(o.hp)).join(' · ') : 'нікого немає');
@@ -716,35 +733,21 @@ function hopTime(diff, back, fastDiag) {
   function onlineAttack() {
     if (me.hp <= 0) return;
     me.atkFx = 0.18;
-    me.hp = Math.max(0, me.hp - ATK_COST);
     const cand = others.filter(o => canHit(me, o));
     const tgt = cand.find(o => o.hp > 0) || cand[0];
     const q = ++net.q, now = performance.now();
-    if (!tgt) { fx.push({ x: me.x, y: me.y - 76, t: 0.7, text: 'мимо', color: '#e7ecde' }); log('Ви: промах'); }
+    if (!tgt) { fx.push({ x: me.x, y: me.y - 76, t: 0.7, text: 'мимо', color: '#e7ecde' }); log('Ви: промах'); }   // a swing at nobody is free
     else {
-      // Show the hit at once; the defender's answer (with the same q) only confirms it, and the next state corrects the energy.
+      // Show the hit at once; the defender answers with the same q. If it did not count, the answer takes it back.
+      me.hp = Math.max(0, me.hp - ATK_COST);
       const { part, blocked, dmg } = computeHit(me, tgt);
       const was = tgt.hp;
       tgt.hp = Math.max(0, tgt.hp - dmg); tgt.hpHold = now + 700;
-      net.pending.set(q, now);
-      for (const [k, t0] of net.pending) if (now - t0 > 5000) net.pending.delete(k);
+      net.pending.set(q, { t: now, dmg, tg: tgt.id });
+      for (const [k, v] of net.pending) if (now - v.t > 5000) net.pending.delete(k);
       showResult(net.id, tgt.id, part, dmg, blocked, was > 0 && tgt.hp <= 0);
     }
     sendNet({ t: 'strike', q, tg: tgt ? tgt.id : null, a: Math.round(me.a * 10) / 10, col: me.col, row: me.row, hit: me.stats.hit });
-  }
-  // Two cats that hopped into one cell at the same moment: the one with the larger id hops back.
-  function resolveClash() {
-    const o = others.find(x => x.col === me.col && x.row === me.row);
-    if (!o || !(net.id > o.id)) return;
-    const free = (c, r) => c >= 0 && c < COLS && r >= 0 && r < ROWS && !others.some(x => x.col === c && x.row === r);
-    let t = me.prev && free(me.prev.col, me.prev.row) ? me.prev : null;
-    for (let d = 1; d <= 2 && !t; d++) for (let dc = -d; dc <= d && !t; dc++) for (let dr = -d; dr <= d; dr++) {
-      if ((dc || dr) && free(me.col + dc, me.row + dr)) { t = { col: me.col + dc, row: me.row + dr }; break; }
-    }
-    if (!t) return;
-    me.hop = { t: 0, x0: me.x, y0: me.y, x1: (t.col + 0.5) * CW, y1: (t.row + 0.5) * CH, dur: 0.12 };
-    me.col = t.col; me.row = t.row; me.moveCd = Math.max(me.moveCd, 0.2); me.prev = null;
-    log('Клітинку вже зайняв ' + label(o));
   }
   const nameOf = id => id === net.id ? 'Ви' : (others.find(o => o.id === id) ? label(others.find(o => o.id === id)) : '?');
   function showResult(attId, defId, part, dmg, blocked, ko) {
@@ -759,14 +762,16 @@ function hopTime(diff, back, fastDiag) {
     if (!a) return;
     a.atkFx = 0.18;
     if (m.tg !== net.id) return;
-    const att = { col: finite(m.col, 0, COLS - 1, a.col), row: finite(m.row, 0, ROWS - 1, a.row), a: finite(m.a, 0, 360, a.a), stats: { hit: finite(m.hit, 0, 100, 20) } };
-    att.col = Math.round(att.col); att.row = Math.round(att.row);
-    if (!canHit(att, me)) return;                      // the hit was valid on their screen only: it does not count
-    const { part, blocked, dmg } = computeHit(att, me);
+    const att = { col: Math.round(finite(m.col, 0, COLS - 1, a.col)), row: Math.round(finite(m.row, 0, ROWS - 1, a.row)), a: finite(m.a, 0, 360, a.a), stats: { hit: finite(m.hit, 0, 100, 20) } };
+    // The attacker saw an older picture: a cat that left its cell less than 0.4 s ago still counts as standing there.
+    const now = performance.now();
+    const cells = [{ col: me.col, row: me.row }].concat((me.left || []).filter(l => now - l.t < 400));
+    const cell = cells.find(c => canHit(att, c));
+    if (!cell) { sendNet({ t: 'result', att: m.from, q: m.q, ok: false }); return; }
+    const { part, blocked, dmg } = computeHit(att, { col: cell.col, row: cell.row, block: me.block, stats: me.stats });
     const was = me.hp;
     me.hp = Math.max(0, me.hp - dmg);
     const ko = was > 0 && me.hp <= 0;
-    if (ko) me.regenT = 0;
     showResult(m.from, net.id, part, dmg, blocked, ko);
     sendNet({ t: 'result', att: m.from, q: m.q, part, dmg: Math.round(dmg * 100) / 100, blocked, ko });
     sendState();
@@ -776,6 +781,7 @@ function hopTime(diff, back, fastDiag) {
       case 'welcome':
         net.id = m.id; net.slot = m.slot; net.open = true;
         resetLocal(m.slot);
+        sendNet({ t: 'mv', col: me.col, row: me.row });
         m.peers.forEach(p => addRemote(p.id, p.slot));
         log('Ви в кімнаті ' + net.room + ', ви Г' + (m.slot + 1));
         refreshStatus(); sendState();
@@ -807,7 +813,31 @@ function hopTime(diff, back, fastDiag) {
       }
       case 'strike': onStrike(m); break;
       case 'pong': net.rtt = Date.now() - m.ts; $('net-ping').textContent = 'пінг ' + net.rtt + ' мс'; break;
+      case 'mv': {
+        const o = others.find(x => x.id === m.from);
+        if (o) { o.col = Math.round(finite(m.col, 0, COLS - 1, o.col)); o.row = Math.round(finite(m.row, 0, ROWS - 1, o.row)); o.tx = (o.col + 0.5) * CW; o.ty = (o.row + 0.5) * CH; if (o.fresh) { o.x = o.tx; o.y = o.ty; o.fresh = false; } }
+        break;
+      }
+      case 'deny': {   // the server saw another cat take that cell first: go back to the cell it has for me
+        const col = Math.round(finite(m.col, 0, COLS - 1, me.col)), row = Math.round(finite(m.row, 0, ROWS - 1, me.row));
+        if (col === me.col && row === me.row) break;
+        me.hop = { t: 0, x0: me.x, y0: me.y, x1: (col + 0.5) * CW, y1: (row + 0.5) * CH, dur: 0.12 };
+        me.col = col; me.row = row; me.moveCd = Math.max(me.moveCd, 0.15);
+        log('Клітинку вже зайнято');
+        break;
+      }
       case 'result':
+        if (m.ok === false) {   // the defender says the hit did not count: take the predicted damage back
+          const p = net.pending.get(m.q);
+          if (m.att === net.id && p) {
+            net.pending.delete(m.q);
+            me.hp = Math.min(HP_MAX, me.hp + ATK_COST);
+            const o = others.find(x => x.id === p.tg);
+            if (o) { o.hpHold = 0; o.hp = Math.min(HP_MAX, o.hp + p.dmg); fx.push({ x: o.x, y: o.y - 76, t: 0.7, text: 'мимо', color: '#e7ecde' }); }
+            log('Ви: промах (кіт змістився)');
+          }
+          break;
+        }
         if (m.att === net.id && net.pending.delete(m.q)) break;   // already shown when I swung
         if (PART_UA[m.part] && typeof m.dmg === 'number') showResult(m.att, m.from, m.part, clamp(m.dmg, 0, 999), !!m.blocked, !!m.ko);
         break;
