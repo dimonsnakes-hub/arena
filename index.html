@@ -153,11 +153,18 @@
   .lobby label { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; }
   #room-code { width: 9em; text-transform: uppercase; background: var(--bg); color: var(--fg); border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; font: inherit; letter-spacing: 0.08em; }
   button[type="submit"] { background: var(--accent); color: #12200a; border-color: var(--accent); font-weight: 700; }
-  .play { display: grid; grid-template-columns: minmax(0, 1000px) minmax(210px, 1fr); gap: 14px; align-items: start; }
-  .play > .col { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
-  .play .log { min-width: 0; }
+  .play { display: grid; grid-template-columns: minmax(0, 1000px) minmax(210px, 1fr); grid-template-areas: "main ctl" "main log"; grid-template-rows: auto 1fr; gap: 14px; align-items: start; }
+  .play > .col { grid-area: main; display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+  .play .log { grid-area: log; min-width: 0; }
+  .botctl { grid-area: ctl; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
+  #bot-run { background: var(--accent); color: #12200a; border-color: var(--accent); font-weight: 700; }
+  #bot-run[aria-pressed="true"] { background: var(--warn); border-color: var(--warn); }
+  #bot-run:disabled, #bot-reset:disabled { opacity: .45; cursor: default; }
+  #bot-state { flex-basis: 100%; color: var(--muted); font-size: 13px; }
+  #bot-add[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+  #new-team { background: var(--panel); color: var(--fg); border: 1px solid var(--line); border-radius: 6px; padding: 4px 6px; font: inherit; font-size: 13px; }
   .log li { overflow-wrap: anywhere; }
-  @media (max-width: 1150px) { .play { grid-template-columns: minmax(0, 1fr); } }
+  @media (max-width: 1150px) { .play { grid-template-columns: minmax(0, 1fr); grid-template-areas: "ctl" "main" "log"; grid-template-rows: auto; } }
   .roster-box { display: flex; flex-direction: column; gap: 8px; }
   #roster { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 6px; }
   #roster li { display: flex; align-items: center; gap: 8px; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; min-width: 0; }
@@ -189,9 +196,9 @@
       <button id="room-copy" type="button" hidden>Скопіювати посилання</button>
     </form>
     <div class="roster-box">
-      <div class="lobby-row"><strong>Склад і команди</strong><span id="roster-count"></span><button id="bot-add" type="button">Додати бота</button></div>
+      <div class="lobby-row"><strong>Склад і команди</strong><span id="roster-count"></span><button id="bot-add" type="button" aria-pressed="false">Додати бота</button><label for="new-team">Команда нових <select id="new-team"><option value="0">Без команди</option><option value="1">Команда 1</option><option value="2">Команда 2</option><option value="3">Команда 3</option><option value="4">Команда 4</option></select></label></div>
       <ul id="roster"></ul>
-      <p class="hint" style="margin:0">Свою команду й команди ботів обирає кожен гравець. Свої по команді теж можуть влучити одне в одного, якщо стрілка дивиться на них. Боти б'ють лише чужих.</p>
+      <p class="hint" style="margin:0">Свою команду й команди ботів обирає кожен гравець. Свої по команді теж можуть влучити одне в одного, якщо стрілка дивиться на них. Боти б'ють лише чужих. Боти стоять, поки хтось не натисне «Старт ботів» поруч із журналом.</p>
     </div>
   </section>
 
@@ -208,6 +215,11 @@
     <div><dt>Стан</dt><dd class="v" id="h-state" style="margin:0">вільний</dd></div>
   </dl>
   </div>
+  <div class="botctl">
+    <button id="bot-run" type="button" aria-pressed="false">Старт ботів</button>
+    <button id="bot-reset" type="button">Скинути ботів</button>
+    <span id="bot-state" role="status">Боти чекають на старт.</span>
+  </div>
   <div class="log" id="log" aria-live="off"><span class="k">Журнал ударів</span><ol id="log-list"></ol></div>
   </div>
 
@@ -222,7 +234,6 @@
       <div class="group" id="grp-en"><h2>Боти (однакові значення для всіх)</h2><div class="stats" id="stats-en"></div></div>
       <div class="toggles">
         <label><input id="chk-grid" type="checkbox" checked> Сітка 10 × 6</label>
-        <label><input id="chk-ai" type="checkbox" checked> Боти рухаються й б'ють</label>
       </div>
       <button id="reset" type="button">Повернути значення за замовчуванням</button>
     </div>
@@ -514,7 +525,6 @@ function hopTime(diff, back, fastDiag) {
   /* ---------- Input ---------- */
   const keys = {}, tapped = {};
   const chkGrid = document.getElementById('chk-grid');
-  const chkAi = document.getElementById('chk-ai');
   const typing = t => t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT');
   const GAME_KEYS = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE', 'KeyZ', 'KeyX', 'KeyJ', 'KeyL', 'KeyI', 'KeyK'];
   window.addEventListener('keydown', e => {
@@ -562,7 +572,6 @@ function hopTime(diff, back, fastDiag) {
   const sMe = document.getElementById('stats-me'), sEn = document.getElementById('stats-en');
   buildStats(sMe, me.stats, 'me-'); buildStats(sEn, botStats, 'en-');
   chkGrid.addEventListener('change', () => { show.grid = chkGrid.checked; });
-  chkAi.addEventListener('change', () => { show.ai = chkAi.checked; });
   document.getElementById('reset').addEventListener('click', () => {
     me.stats = mkStats(); Object.assign(botStats, mkStats());
     buildStats(sMe, me.stats, 'me-'); buildStats(sEn, botStats, 'en-');
@@ -647,22 +656,78 @@ function hopTime(diff, back, fastDiag) {
     if (mx || my) tryHop(me, mx, my);
   }
 
-  // A bot goes for the nearest cat that is not on its team (a bot with no team sees everybody as an enemy).
+  const aiOf = b => b.ai || (b.ai = { off: 0, offT: 0, cd: 1, mode: 'fight', regroupT: 0, plan: null, trail: [], ev: [] });
+  // What a bot has taken and given in the last seconds; a bot that only takes pulls back to regroup.
+  function noteTaken(b, dmg) { aiOf(b).ev.push({ t: b.t, v: dmg }); }
+  function noteDealt(b, dmg) { aiOf(b).ev.push({ t: b.t, v: -dmg }); }
+  const alive = (b, o) => o !== b && o.hp > 0 && !(b.team !== 0 && o.team === b.team);
+  // A bot goes for the nearest cat that is not on its team; a weak one is a more attractive target.
   function pickTarget(b) {
     let best = null, bd = 1e9;
     for (const o of [me, ...others]) {
-      if (o === b || o.hp <= 0 || (b.team !== 0 && o.team === b.team)) continue;
-      const d = Math.max(Math.abs(o.col - b.col), Math.abs(o.row - b.row)) * 10 + o.hp / 100;
+      if (!alive(b, o)) continue;
+      const d = Math.max(Math.abs(o.col - b.col), Math.abs(o.row - b.row)) * 10 + o.hp / 10;
       if (d < bd) { bd = d; best = o; }
     }
     return best;
   }
+  // Where to hop when backing off: far from enemies, near friends, away from walls and corners, not along the path just taken.
+  function chooseRetreat(b) {
+    const all = [me, ...others];
+    const foes = all.filter(o => alive(b, o));
+    if (!foes.length) return null;
+    const friends = b.team ? all.filter(o => o !== b && o.team === b.team && o.hp > 0) : [];
+    const a = aiOf(b);
+    let best = null;
+    for (let mx = -1; mx <= 1; mx++) for (let my = -1; my <= 1; my++) {
+      if (!mx && !my) continue;
+      const c = b.col + mx, r = b.row + my;
+      if (c < 0 || c >= COLS || r < 0 || r >= ROWS || all.some(o => o !== b && o.col === c && o.row === r)) continue;
+      const dmin = Math.min(...foes.map(o => Math.hypot(o.col - c, o.row - r)));
+      let room = 0;
+      for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) if ((i || j) && c + i >= 0 && c + i < COLS && r + j >= 0 && r + j < ROWS) room++;
+      let sc = dmin * 3 + room * 0.5 + Math.random() * 1.6;
+      if (dmin < 1.5) sc -= 6;
+      if (a.trail.includes(c + ',' + r)) sc -= 2.5;
+      if (friends.length) sc -= 0.5 * Math.min(...friends.map(o => Math.hypot(o.col - c, o.row - r)));
+      if (c === 0 || c === COLS - 1) sc -= 1;
+      if (r === 0 || r === ROWS - 1) sc -= 1;
+      if (!best || sc > best.sc) best = { mx, my, sc, dmin };
+    }
+    const adjacent = foes.some(o => Math.max(Math.abs(o.col - b.col), Math.abs(o.row - b.row)) <= 1);
+    if (!best || (adjacent && best.dmin < 1.5)) return null;   // cornered: fight back
+    return best;
+  }
+  function turnTo(b, want, dt) {
+    const d = wrap180(want - b.a), step = aimSpeed(b) * dt;
+    b.a = norm(b.a + clamp(d, -step, step));
+    b.rotating = Math.abs(d) > 0.5;
+  }
   function updateBot(b, dt) {
     b.stats = botStats;
     if (!common(b, dt)) return;
-    const a = b.ai || (b.ai = { off: 0, offT: 0, cd: 1 });
+    const a = aiOf(b);
+    if (!cfg.run) { b.rotating = false; stepHop(b, dt); return; }   // waiting for the start
     a.offT -= dt;
     if (a.offT <= 0) { a.offT = 1.2; a.off = (Math.random() - 0.5) * 2; }
+    // Self-preservation: under 40% energy run and regenerate until 75%. Taking much more than it gives: pull back for a moment.
+    const f = b.hp / HP_MAX;
+    if (a.mode === 'flee') { if (f >= 0.75) a.mode = 'fight'; } else if (f < 0.4) a.mode = 'flee';
+    a.ev = a.ev.filter(e => b.t - e.t < 4);
+    const pressure = a.ev.reduce((n, e) => n + e.v, 0);
+    if (a.mode === 'fight' && a.regroupT <= 0 && pressure > 22 && f < 0.85) { a.regroupT = 2.2; a.ev.length = 0; a.plan = null; }
+    if (a.regroupT > 0) a.regroupT -= dt;
+    if (a.mode === 'flee' || a.regroupT > 0) {
+      if (!a.plan && !b.hop) a.plan = chooseRetreat(b);
+      if (a.plan) {
+        const { mx, my } = a.plan;
+        turnTo(b, (mx && my) ? (DIAG[mx + ',' + my][0] + DIAG[mx + ',' + my][1]) / 2 : norm(deg(Math.atan2(-my, -mx))), dt);
+        stepHop(b, dt);
+        if (!b.hop && b.moveCd <= 0) { if (tryHop(b, mx, my)) { a.trail.push(b.col + ',' + b.row); if (a.trail.length > 4) a.trail.shift(); } a.plan = null; }
+        return;
+      }
+    }
+    a.plan = null;
     const t = pickTarget(b);
     const sx = t ? Math.sign(t.col - b.col) : 0, sy = t ? Math.sign(t.row - b.row) : 0;
     let want = b.a;
@@ -670,11 +735,9 @@ function hopTime(diff, back, fastDiag) {
       if (sx && sy) { const [lo, hi] = DIAG[sx + ',' + sy]; want = (lo + hi) / 2 + a.off * 4; }
       else want = norm(deg(Math.atan2(-sy, -sx)) + a.off * 20);
     }
-    const d = wrap180(want - b.a), step = aimSpeed(b) * dt;
-    b.a = norm(b.a + clamp(d, -step, step));
-    b.rotating = Math.abs(d) > 0.5;
+    turnTo(b, want, dt);
     stepHop(b, dt);
-    if (!show.ai || !t) return;
+    if (!t) return;
     if (!b.hop && b.moveCd <= 0 && Math.max(Math.abs(t.col - b.col), Math.abs(t.row - b.row)) > 1) {
       // if something is in the way, try one axis at a time
       if (!tryHop(b, sx, sy) && !(sx && sy && tryHop(b, sx, 0))) { if (sy) tryHop(b, 0, sy); }
@@ -715,6 +778,12 @@ function hopTime(diff, back, fastDiag) {
     order.forEach(c => drawArrow(ctx, c));
     ctx.font = '700 15px Manrope, system-ui, sans-serif'; ctx.textAlign = 'center';
     others.forEach(o => { ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.6)'; ctx.strokeText(label(o), o.x, o.y + 78); ctx.fillStyle = o.team ? TEAM_COLORS[o.team] : '#fff'; ctx.fillText(label(o), o.x, o.y + 78); });
+    if (placing && hover && !occupied(hover) && others.length + 1 < MAX_CATS) {
+      const gx = (hover.col + 0.5) * CW, gy = (hover.row + 0.5) * CH, ga = hover.col >= COLS / 2 ? 180 : 0;
+      ctx.fillStyle = 'rgba(255,255,255,.22)'; ctx.fillRect(hover.col * CW, hover.row * CH, CW, CH);
+      const ghost = { x: gx, y: gy, a: ga, pal: PAL_EN, moving: false, t: 0, dead: 1, block: false, atkFx: 0, hp: HP_MAX };
+      drawCat(ctx, ghost); drawArrow(ctx, ghost);
+    }
     ctx.font = '700 18px Manrope, system-ui, sans-serif'; ctx.textAlign = 'center';
     fx.forEach(f => {
       ctx.globalAlpha = clamp(f.t / 0.4, 0, 1);
@@ -737,7 +806,7 @@ function hopTime(diff, back, fastDiag) {
   const r1 = v => Math.round(v * 10) / 10;
   const spawnAngle = (col, row) => norm(deg(Math.atan2(-(3 - row), -(4.5 - col))));
   // The room's setup, the same on every computer: the bots and everybody's team. Only the host changes it.
-  let cfg = { v: 0, seq: 0, bots: [], teams: {} };
+  let cfg = { v: 0, seq: 0, run: false, rs: 0, bots: [], teams: {} };
   let wasHost = true;
   // The host is the earliest player still in the room; its computer runs the bots. Offline you are the host.
   function isHost() {
@@ -793,16 +862,23 @@ function hopTime(diff, back, fastDiag) {
     }
     return best || [5, 2];
   }
+  // 'Скинути ботів': back to the cells they were placed on, full energy, waiting for the start.
+  function resetBotCat(o, b) {
+    o.col = b.c; o.row = b.r; o.x = o.tx = (b.c + 0.5) * CW; o.y = o.ty = (b.r + 0.5) * CH;
+    o.a = b.a; o.hp = HP_MAX; o.hop = null; o.moveCd = 0; o.left = []; o.block = false; o.ai = null; o.koT = 0; o.regenT = 0;
+    if (isHost()) { sendNet({ t: 'rmb', b: o.id }); sendNet({ t: 'mv', b: o.id, col: o.col, row: o.row }); }
+  }
   function syncCats() {
     for (let i = others.length - 1; i >= 0; i--) if (others[i].bot && !cfg.bots.some(b => b.id === others[i].id)) others.splice(i, 1);
     for (const b of cfg.bots) {
       let o = others.find(x => x.id === b.id);
       if (!o) {
-        o = mkCat(b.c, b.r, spawnAngle(b.c, b.r), PAL_EN);
-        o.bot = true; o.id = b.id; o.tx = o.x; o.ty = o.y; o.stats = isHost() ? botStats : mkStats();
+        o = mkCat(b.c, b.r, b.a, PAL_EN);
+        o.rs = cfg.rs; o.bot = true; o.id = b.id; o.tx = o.x; o.ty = o.y; o.stats = isHost() ? botStats : mkStats();
         others.push(o);
         if (isHost()) sendNet({ t: 'mv', b: o.id, col: o.col, row: o.row });
       }
+      if (o.rs !== cfg.rs) { o.rs = cfg.rs; resetBotCat(o, b); }
       o.team = b.team;
     }
     me.team = cfg.teams[me.id] || 0;
@@ -835,12 +911,28 @@ function hopTime(diff, back, fastDiag) {
     $('roster-count').textContent = rows.length + ' із ' + MAX_CATS;
     $('bot-add').disabled = rows.length >= MAX_CATS || (mode === 'online' && !net.open);
     $('grp-en').hidden = !isHost();
+    if (rows.length >= MAX_CATS) setPlacing(false);
+    const run = $('bot-run');
+    run.textContent = cfg.run ? 'Зупинити ботів' : 'Старт ботів';
+    run.setAttribute('aria-pressed', cfg.run ? 'true' : 'false');
+    const nb = cfg.bots.length;
+    run.disabled = !nb; $('bot-reset').disabled = !nb;
+    renderBotState();
+  }
+  function renderBotState() {
+    const nb = cfg.bots.length;
+    $('bot-state').textContent = placing ? 'Натискайте вільні клітинки на полі, щоб ставити ботів. З правої половини стрілка дивиться вправо, з лівої вліво. «Готово» або Esc завершує.'
+      : !nb ? 'Додайте хоча б одного бота.' : cfg.run ? 'Боти б\'ють і рухаються.' : 'Боти чекають на старт.';
   }
   // Only the host changes the setup; everybody else asks it. The host sends the whole setup back to everyone.
   function hostApply(c) {
     let changed = false;
     if (c.op === 'addbot') {
-      if (others.length + 1 < MAX_CATS) { const [cc, rr] = botSpawn(); cfg.bots.push({ id: 'b' + (++cfg.seq), team: 0, c: cc, r: rr }); changed = true; }
+      let cc = Math.round(+c.c), rr = Math.round(+c.r);
+      if (!(cc >= 0 && cc < COLS && rr >= 0 && rr < ROWS)) [cc, rr] = botSpawn();
+      const taken = [me, ...others].some(o => o.col === cc && o.row === rr);
+      // a bot on the right half of the field looks right, on the left half looks left
+      if (others.length + 1 < MAX_CATS && !taken) { cfg.bots.push({ id: 'b' + (++cfg.seq), team: clamp(Math.round(+c.team || 0), 0, 4), c: cc, r: rr, a: cc >= COLS / 2 ? 180 : 0 }); changed = true; }
     } else if (c.op === 'rmbot') {
       const i = cfg.bots.findIndex(b => b.id === c.id);
       if (i >= 0) { cfg.bots.splice(i, 1); sendNet({ t: 'rmb', b: c.id }); changed = true; }
@@ -849,6 +941,10 @@ function hopTime(diff, back, fastDiag) {
       const bot = cfg.bots.find(b => b.id === c.id);
       if (bot) { bot.team = team; changed = true; }
       else if (c.id === c.from) { if (team) cfg.teams[c.id] = team; else delete cfg.teams[c.id]; changed = true; }
+    } else if (c.op === 'run') {
+      cfg.run = !!c.on; changed = true;
+    } else if (c.op === 'resetbots') {
+      cfg.rs++; cfg.run = false; changed = true;
     } else if (c.op === 'clean') {   // forget the teams of players who left; drop the newest bots if the room is over full
       const alive = new Set([me.id, ...others.filter(o => !o.bot).map(o => o.id)]);
       for (const id in cfg.teams) if (!alive.has(id)) { delete cfg.teams[id]; changed = true; }
@@ -858,7 +954,7 @@ function hopTime(diff, back, fastDiag) {
   }
   function command(c) {
     c.from = me.id;
-    if (isHost()) hostApply(c); else sendNet({ t: 'cmd', op: c.op, id: c.id, team: c.team });
+    if (isHost()) hostApply(c); else sendNet({ t: 'cmd', op: c.op, id: c.id, team: c.team, c: c.c, r: c.r, on: c.on });
   }
   function becomeHost() {
     others.forEach(o => { if (o.bot) { o.stats = botStats; o.hop = null; o.moveCd = 0; sendNet({ t: 'mv', b: o.id, col: o.col, row: o.row }); } });
@@ -867,9 +963,9 @@ function hopTime(diff, back, fastDiag) {
     renderRoster(); refreshStatus();
   }
   function sanitizeCfg(raw) {
-    const out = { v: finite(raw.v, 0, 1e9, 0), seq: finite(raw.seq, 0, 1e6, 0), bots: [], teams: {} };
+    const out = { v: finite(raw.v, 0, 1e9, 0), seq: finite(raw.seq, 0, 1e6, 0), run: !!raw.run, rs: finite(raw.rs, 0, 1e9, 0), bots: [], teams: {} };
     if (Array.isArray(raw.bots)) raw.bots.slice(0, MAX_CATS).forEach(b => {
-      if (b && typeof b.id === 'string' && /^b\d{1,4}$/.test(b.id)) out.bots.push({ id: b.id, team: Math.round(finite(b.team, 0, 4, 0)), c: Math.round(finite(b.c, 0, COLS - 1, 0)), r: Math.round(finite(b.r, 0, ROWS - 1, 0)) });
+      if (b && typeof b.id === 'string' && /^b\d{1,4}$/.test(b.id)) out.bots.push({ id: b.id, team: Math.round(finite(b.team, 0, 4, 0)), c: Math.round(finite(b.c, 0, COLS - 1, 0)), r: Math.round(finite(b.r, 0, ROWS - 1, 0)), a: finite(b.a, 0, 360, 180) });
     });
     if (raw.teams && typeof raw.teams === 'object') for (const k of Object.keys(raw.teams).slice(0, 16)) {
       if (/^([a-f0-9]{8}|me)$/.test(k)) out.teams[k] = Math.round(finite(raw.teams[k], 0, 4, 0));
@@ -883,6 +979,8 @@ function hopTime(diff, back, fastDiag) {
     const was = d.hp;
     d.hp = Math.max(0, d.hp - dmg);
     const ko = was > 0 && d.hp <= 0;
+    if (d.bot) noteTaken(d, dmg);
+    if (att.bot) noteDealt(att, dmg);
     showResult(att.id, d.id, part, dmg, blocked, ko);
     sendNet({ t: 'result', att: att.id, def: d.id, part, dmg: Math.round(dmg * 100) / 100, blocked, ko });
     if (d === me) sendState();
@@ -943,6 +1041,7 @@ function hopTime(diff, back, fastDiag) {
     const was = d.hp;
     d.hp = Math.max(0, d.hp - dmg);
     const ko = was > 0 && d.hp <= 0;
+    if (d.bot) noteTaken(d, dmg);
     showResult(attId, d.id, part, dmg, blocked, ko);
     sendNet({ t: 'result', att: attId, def: d.id, q: m.q, part, dmg: Math.round(dmg * 100) / 100, blocked, ko });
     if (d === me) sendState();
@@ -955,7 +1054,7 @@ function hopTime(diff, back, fastDiag) {
         resetLocal(m.slot);
         sendNet({ t: 'mv', col: me.col, row: me.row });
         m.peers.forEach(p => addRemote(p.id, p.slot, p.order));
-        cfg = { v: 0, seq: 0, bots: [], teams: {} };
+        cfg = { v: 0, seq: 0, run: false, rs: 0, bots: [], teams: {} };
         syncCats();
         log('Ви в кімнаті ' + net.room + ', ви Г' + (m.slot + 1));
         refreshStatus(); sendState();
@@ -978,7 +1077,7 @@ function hopTime(diff, back, fastDiag) {
         break;
       }
       case 'full': setStatus('Кімната заповнена (до 8 гравців). Оберіть інший код.', 'bad'); break;
-      case 'cmd': if (isHost()) hostApply({ op: String(m.op), id: String(m.id), team: m.team, from: m.from }); break;
+      case 'cmd': if (isHost()) hostApply({ op: String(m.op), id: String(m.id), team: m.team, c: m.c, r: m.r, on: m.on, from: m.from }); break;
       case 'cfg':
         if (!isHost() && m.cfg && typeof m.cfg === 'object') { cfg = sanitizeCfg(m.cfg); syncCats(); refreshStatus(); }
         break;
@@ -1026,6 +1125,7 @@ function hopTime(diff, back, fastDiag) {
       case 'pong': net.rtt = Date.now() - m.ts; $('net-ping').textContent = 'пінг ' + net.rtt + ' мс'; break;
       case 'result': {
         const defId = m.def || m.from;
+        if (isHost() && m.ok !== false && typeof m.dmg === 'number') { const ab = others.find(x => x.bot && x.id === m.att); if (ab) noteDealt(ab, clamp(m.dmg, 0, 999)); }
         if (m.ok === false) {   // the defender says the hit did not count: take the predicted damage back
           const p = net.pending.get(m.q);
           if (m.att === me.id && p) {
@@ -1066,7 +1166,7 @@ function hopTime(diff, back, fastDiag) {
     others.length = 0;
     me.id = 'me'; net.slot = 0; net.order = 0;
     resetLocal(0);
-    cfg = { v: 0, seq: 1, bots: [{ id: 'b1', team: 0, c: 7, r: 3 }], teams: {} };
+    cfg = { v: 0, seq: 1, run: false, rs: 0, bots: [{ id: 'b1', team: 0, c: 7, r: 3, a: 180 }], teams: {} };
     syncCats();
     $('m-solo').setAttribute('aria-pressed', 'true'); $('m-online').setAttribute('aria-pressed', 'false');
     $('room-form').hidden = true;
@@ -1077,7 +1177,7 @@ function hopTime(diff, back, fastDiag) {
     const url = wsUrl(code);
     mode = 'online'; wasHost = false; others.length = 0;
     me.id = 'me'; resetLocal(0);
-    cfg = { v: 0, seq: 0, bots: [], teams: {} };
+    cfg = { v: 0, seq: 0, run: false, rs: 0, bots: [], teams: {} };
     syncCats();
     $('m-solo').setAttribute('aria-pressed', 'false'); $('m-online').setAttribute('aria-pressed', 'true');
     $('room-form').hidden = false;
@@ -1092,7 +1192,7 @@ function hopTime(diff, back, fastDiag) {
     ws.onclose = () => {
       if (ws !== net.ws) return;
       clearInterval(net.timer); clearInterval(net.pt); net.open = false; others.length = 0; $('net-ping').textContent = '';
-      cfg = { v: 0, seq: 0, bots: [], teams: {} }; syncCats();
+      cfg = { v: 0, seq: 0, run: false, rs: 0, bots: [], teams: {} }; syncCats();
       setStatus('З\u2019єднання втрачено. Натисніть «Приєднатися», щоб повторити.', 'bad');
     };
   }
@@ -1120,7 +1220,33 @@ function hopTime(diff, back, fastDiag) {
     const fail = () => setStatus('Скопіюйте посилання вручну: ' + link);
     try { navigator.clipboard.writeText(link).then(() => setStatus('Посилання скопійовано. Надішліть його другу.', 'ok'), fail); } catch (e) { fail(); }
   });
-  $('bot-add').addEventListener('click', () => command({ op: 'addbot' }));
+  // Placing bots: press the button, then click free cells on the field.
+  let placing = false, hover = null;
+  function setPlacing(on) {
+    placing = !!on;
+    $('bot-add').setAttribute('aria-pressed', placing ? 'true' : 'false');
+    $('bot-add').textContent = placing ? 'Готово' : 'Додати бота';
+    renderBotState();
+    canvas.style.cursor = placing ? 'crosshair' : 'default';
+    if (!placing) hover = null;
+  }
+  const cellAt = e => {
+    const r = canvas.getBoundingClientRect();
+    const col = Math.floor((e.clientX - r.left) / r.width * COLS), row = Math.floor((e.clientY - r.top) / r.height * ROWS);
+    return col >= 0 && col < COLS && row >= 0 && row < ROWS ? { col, row } : null;
+  };
+  const occupied = c => [me, ...others].some(o => o.col === c.col && o.row === c.row);
+  $('bot-add').addEventListener('click', () => setPlacing(!placing));
+  canvas.addEventListener('pointermove', e => { hover = placing ? cellAt(e) : null; });
+  canvas.addEventListener('pointerleave', () => { hover = null; });
+  canvas.addEventListener('click', e => {
+    if (!placing) return;
+    const c = cellAt(e);
+    if (c && !occupied(c) && others.length + 1 < MAX_CATS) command({ op: 'addbot', c: c.col, r: c.row, team: +$('new-team').value });
+  });
+  window.addEventListener('keydown', e => { if (e.code === 'Escape') setPlacing(false); });
+  $('bot-run').addEventListener('click', () => command({ op: 'run', on: !cfg.run }));
+  $('bot-reset').addEventListener('click', () => command({ op: 'resetbots' }));
   setSolo();
   {
     const pre = (new URLSearchParams(location.search).get('room') || '').toUpperCase().replace(/[^A-Z0-9_-]/g, '');
@@ -1137,7 +1263,7 @@ function hopTime(diff, back, fastDiag) {
   }
   update(0); draw();
   requestAnimationFrame(frame);
-  window.__game = { me, others, strike, partFor, canHit, net, botStats, getCfg: () => cfg, isHost, getMode: () => mode };
+  window.__game = { me, others, noteTaken, aiOf, strike, partFor, canHit, net, botStats, getCfg: () => cfg, isHost, getMode: () => mode };
 })();
 </script>
 
