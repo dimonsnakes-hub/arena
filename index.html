@@ -159,6 +159,7 @@
   .botctl { grid-area: ctl; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
   #bot-run { background: var(--accent); color: #12200a; border-color: var(--accent); font-weight: 700; }
   #bot-run[aria-pressed="true"] { background: var(--warn); border-color: var(--warn); }
+  .diff { font-size: 13px; color: var(--muted); display: inline-flex; gap: 6px; align-items: center; }
   #bot-run:disabled, #bot-reset:disabled { opacity: .45; cursor: default; }
   #bot-state { flex-basis: 100%; color: var(--muted); font-size: 13px; }
   #bot-add[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
@@ -232,6 +233,7 @@
   <div class="botctl">
     <button id="bot-run" type="button" aria-pressed="false">Старт ботів</button>
     <button id="bot-reset" type="button">Скинути ботів</button>
+    <label class="diff">Складність <select id="bot-diff"><option value="0">Легка</option><option value="1" selected>Середня</option><option value="2">Складна</option></select></label>
     <span id="bot-state" role="status">Боти чекають на старт.</span>
   </div>
   <div class="log" id="log" aria-live="off"><span class="k">Журнал ударів</span><ol id="log-list"></ol></div>
@@ -735,7 +737,7 @@ function hopTime(diff, back, fastDiag) {
   function exposure(b, col, row, o) {
     if (cheb(o, { col, row }) !== 1) return 0;
     const def = { col, row, block: false, stats: b.stats };
-    const R = Math.min(120, aimSpeed(o) * 0.6), n = Math.ceil(R / 3), mv = o.av || 0, moving = Math.abs(mv) > 20;
+    const R = Math.min(120, aimSpeed(o) * D().sweep), n = Math.ceil(R / 3), mv = o.av || 0, moving = Math.abs(mv) > 20;
     let worst = 0;
     for (let i = -n; i <= n; i++) {
       const d = Math.max(-R, Math.min(R, i * 3)), att = { col: o.col, row: o.row, a: norm(o.a + d), stats: o.stats };
@@ -748,7 +750,7 @@ function hopTime(diff, back, fastDiag) {
   // What b can hit on t from this cell with its own arrow, counting the time the arrow needs to turn there.
   function myValue(b, col, row, t) {
     if (cheb(t, { col, row }) !== 1) return 0;
-    const R = Math.min(120, aimSpeed(b) * 0.5), n = Math.ceil(R / 3), okNarrow = b.stats.aim >= 35;
+    const R = Math.min(120, aimSpeed(b) * 0.5), n = Math.ceil(R / 3), okNarrow = b.stats.aim >= 35 && D().narrow;
     let best = 0;
     for (let i = -n; i <= n; i++) {
       const d = Math.max(-R, Math.min(R, i * 3)), att = { col, row, a: norm(b.a + d), stats: b.stats };
@@ -762,8 +764,8 @@ function hopTime(diff, back, fastDiag) {
   // Where the arrow should point. Next to the target: the juiciest part it can reach (the narrow neck and throat windows only
   // for a bot with enough points in Aim). Further away: at the target.
   function aimFor(b, t) {
-    if (cheb(t, b) === 1) {
-      const R = Math.min(150, aimSpeed(b) * 0.6), n = Math.round(R / 1.5), okNarrow = b.stats.aim >= 35;
+    if (D().best && cheb(t, b) === 1) {
+      const R = Math.min(150, aimSpeed(b) * 0.6), n = Math.round(R / 1.5), okNarrow = b.stats.aim >= 35 && D().narrow;
       let best = null;
       for (let i = -n; i <= n; i++) {
         const d = i * 1.5, ang = norm(b.a + d), att = { col: b.col, row: b.row, a: ang, stats: b.stats };
@@ -774,6 +776,12 @@ function hopTime(diff, back, fastDiag) {
         if (!best || v > best.v) best = { v, ang };
       }
       if (best) return best.ang;
+    }
+    // Hard, and a bot that moves well (Back, Aim): far from the target it turns the arrow onto the diagonal towards it, so that the
+    // diagonal hops are quick (the "tick" trick), and makes the last hop to the target from there.
+    if (D().tricks && b.stats.back + b.stats.aim >= 35 && cheb(t, b) >= 3) {
+      const dx = Math.sign(t.col - b.col), dy = Math.sign(t.row - b.row);
+      if (dx && dy) { const k = DIAG[dx + ',' + dy]; return (k[0] + k[1]) / 2; }
     }
     return dirTo(b, t);
   }
@@ -835,6 +843,12 @@ function hopTime(diff, back, fastDiag) {
     const wF = (1 + (1 - f) * 1.2) * (a.cautious > 0 ? 1.5 : 1), patience = a.waitT > 3 ? 0.35 : 1;
     a.strafeT -= dt;
     const strafe = a.strafeT <= 0 && cheb(t, b) === 1;
+    // "Cutting the way" (hard): the arrow of an enemy two cells away shows where it hops next; stand on that cell first.
+    let cut = null;
+    if (D().tricks && cheb(t, b) === 2) {
+      const ux = -Math.cos(rad(t.a)), uy = -Math.sin(rad(t.a)), dx = Math.abs(ux) > 0.38 ? Math.sign(ux) : 0, dy = Math.abs(uy) > 0.38 ? Math.sign(uy) : 0;
+      if (dx || dy) cut = { col: t.col + dx, row: t.row + dy };
+    }
     const rate = (c, r, hopT, stay) => {
       let e1 = 0, e2 = 0;
       for (const o of foes) { const e = exposure(b, c, r, o); if (e > e1) { e2 = e1; e1 = e; } else if (e > e2) e2 = e; }
@@ -851,6 +865,7 @@ function hopTime(diff, back, fastDiag) {
         if (a.trail.includes(c + ',' + r)) sc -= 1.2;
         sc += (Math.random() - 0.5) * 2;
         if (strafe && d === 1 && hopT <= 0.6) sc += 3.2;
+        if (cut && c === cut.col && r === cut.row) sc += 5;
       }
       return { sc, exp, d };
     };
@@ -868,6 +883,158 @@ function hopTime(diff, back, fastDiag) {
     if (strafe) a.strafeT = 0.6;
     return null;
   }
+  /* ----- difficulty ----- */
+  // hit: the share of swings that connect (the rest miss, free of charge); cd: seconds between swings; think: seconds between
+  // decisions; sweep: how far ahead (s) it reads where an enemy arrow is turning; best: aims at the most painful part;
+  // narrow: may go for neck and throat; finish: finishes off weak enemies; corner/wall: team formations.
+  const DIFF = [
+    { name: 'Легка', hit: 0.5, cd: 0.45, think: 0.35, sweep: 0, best: false, narrow: false, finish: false, corner: false, wall: false, tricks: false },
+    { name: 'Середня', hit: 0.72, cd: 0.34, think: 0.2, sweep: 0.35, best: true, narrow: false, finish: true, corner: true, wall: false, tricks: false },
+    { name: 'Складна', hit: 0.85, cd: 0.3, think: 0.1, sweep: 0.6, best: true, narrow: true, finish: true, corner: true, wall: true, tricks: true }
+  ];
+  const D = () => DIFF[cfg.df === undefined ? 1 : clamp(cfg.df, 0, 2)];
+  function botSwing(b, victim) { if (Math.random() < D().hit) botStrike(b, victim); else b.atkFx = 0.18; }
+  const hopAngle = (mx, my) => (mx && my) ? (DIAG[mx + ',' + my][0] + DIAG[mx + ',' + my][1]) / 2 : norm(deg(Math.atan2(-my, -mx)));
+  // the free neighbouring cell that brings b closest to the goal cell
+  function stepToward(b, gc, gr) {
+    let best = null;
+    const here = Math.hypot(gc - b.col, gr - b.row);
+    for (let mx = -1; mx <= 1; mx++) for (let my = -1; my <= 1; my++) {
+      if (!mx && !my) continue;
+      const c = b.col + mx, r = b.row + my;
+      if (!cellFree(b, c, r)) continue;
+      const d = Math.hypot(gc - c, gr - r) + Math.random() * 0.1;
+      if (d < here && (!best || d < best.d)) best = { mx, my, d };
+    }
+    return best;
+  }
+  // one hop at a time towards a cell; true when b is already standing there
+  function walk(b, gc, gr, dt) {
+    const a = aiOf(b);
+    if (b.col === gc && b.row === gr) { a.plan = null; return true; }
+    if (!a.plan && !b.hop && b.moveCd <= 0) a.plan = stepToward(b, gc, gr);
+    if (a.plan) {
+      turnTo(b, hopAngle(a.plan.mx, a.plan.my), dt);
+      stepHop(b, dt);
+      if (!b.hop && b.moveCd <= 0) { tryHop(b, a.plan.mx, a.plan.my); a.plan = null; }
+    } else { b.rotating = false; stepHop(b, dt); }
+    return false;
+  }
+  /* ----- team formations (bots of one team only; a player is never part of a formation) ----- */
+  // Top left corner. Slots: c, r = cell; p = it is a protected cat (low energy); pri = [column, row, arrow] of the enemies it answers
+  // from that post, most important first; the first entry is the post itself (the arrow it holds).
+  //   corner (double corner): protected in (0,0), defender to its right.
+  //   triple corner: protected in (0,0), upper defender in (1,0), lower defender in (0,1) (an L); the lower one covers the paws.
+  //   linear triple corner: two protected in (0,0) and (1,0), the defender in (2,0).
+  const LAYOUT = {
+    corner: [{ c: 0, r: 0, p: 1, pri: [[0, 1, 270], [1, 1, 243]] }, { c: 1, r: 0, pri: [[2, 0, 180], [2, 1, 243], [1, 1, 270]] }],
+    triple: [{ c: 0, r: 0, p: 1, pri: [[1, 1, 243]] }, { c: 1, r: 0, pri: [[2, 0, 180], [2, 1, 243], [1, 1, 270]] }, { c: 0, r: 1, pri: [[1, 1, 180], [1, 2, 243], [0, 2, 270]] }],
+    linear: [{ c: 0, r: 0, p: 1, pri: [[0, 1, 270], [1, 1, 243]] }, { c: 1, r: 0, p: 1, pri: [[1, 1, 270], [2, 1, 243], [0, 1, 299]] }, { c: 2, r: 0, pri: [[3, 0, 180], [3, 1, 243], [2, 1, 270]] }]
+  };
+  const forms = [];   // { kind, mem: [bots], slot: Map(bot -> index), t0, roleT }
+  const formOf = b => forms.find(f => f.mem.includes(b));
+  const slotOf = (f, b) => LAYOUT[f.kind][f.slot.get(b)];
+  let planT = 0;
+  // Who takes which post. The weaker ones are protected; with three bots one weak one makes a triple corner, two make a linear one.
+  // On hard difficulty the shape changes with the energy (a rebuild); on medium there is only the double corner.
+  function layoutOf(f) {
+    const mem = f.mem.slice().sort((p, q) => p.hp - q.hp);
+    const need = mem.filter(m => m.hp / HP_MAX < 0.85).length;
+    if (!need) return null;
+    const slot = new Map();
+    let kind = 'corner';
+    if (mem.length >= 3 && cfg.df === 2) kind = need >= 2 ? 'linear' : 'triple';
+    if (kind === 'corner') { slot.set(mem[0], 0); slot.set(mem[1], 1); }
+    else if (kind === 'triple') {
+      slot.set(mem[0], 0);
+      const [x, y] = mem.slice(1).sort((p, q) => (q.stats.hit + q.stats.def) - (p.stats.hit + p.stats.def));   // the upper post goes to the sturdier one
+      slot.set(x, 1); slot.set(y, 2);
+    } else {
+      let [p1, p2] = mem;
+      if (cheb(p2, { col: 0, row: 0 }) < cheb(p1, { col: 0, row: 0 })) [p1, p2] = [p2, p1];
+      slot.set(p1, 0); slot.set(p2, 1); slot.set(mem[2], 2);
+    }
+    return { kind, slot };
+  }
+  function planForms(dt) {
+    planT -= dt;
+    if (planT > 0) return;
+    planT = 0.25;
+    const lvl = cfg.df === undefined ? 1 : cfg.df;
+    const live = !!(cfg.run && fightStart.go && D().corner);
+    for (let i = forms.length - 1; i >= 0; i--) {
+      const f = forms[i];
+      const dissolve = () => { f.mem.forEach(m => { if (m.ai) m.ai.noForm = m.t + 8; }); forms.splice(i, 1); };
+      const alive = f.mem.filter(m => others.includes(m) && m.hp > 0 && !isOut(m));
+      if (!live || alive.length < 2) { dissolve(); continue; }
+      f.roleT -= 0.25;
+      if (alive.length !== f.mem.length) { f.mem = alive; f.slot = null; }
+      if (!f.slot || f.roleT <= 0) {
+        const L = layoutOf(f);
+        if (!L) { dissolve(); continue; }
+        if (L.kind !== f.kind || !f.slot) { f.kind = L.kind; f.slot = L.slot; f.roleT = 2; } else f.roleT = 2;
+      }
+      const cells = LAYOUT[f.kind];
+      const weak = f.mem.some(m => { const s = slotOf(f, m); return s.p ? m.hp / HP_MAX < 0.1 : m.hp / HP_MAX < 0.3; });
+      const stuck = [me, ...others].some(o => o.hp > 0 && !f.mem.includes(o) && cells.some(s => o.col === s.c && o.row === s.r));
+      if (weak || stuck || f.mem[0].t - f.t0 > 45) dissolve();
+    }
+    if (!live) return;
+    for (let team = 1; team <= 4; team++) {
+      const bots = others.filter(o => o.bot && o.team === team && o.hp > 0 && !isOut(o) && !formOf(o) && o.ai && o.ai.stepped && (o.ai.noForm || 0) < o.t);
+      if (bots.length < 2) continue;
+      const lows = bots.filter(o => o.hp / HP_MAX < (lvl === 2 ? 0.5 : 0.35)).sort((p, q) => p.hp - q.hp);
+      if (!lows.length) continue;
+      const strongs = bots.filter(o => !lows.includes(o) && o.hp / HP_MAX >= (lvl === 2 ? 0.6 : 0.7)).sort((p, q) => cheb(p, { col: 1, row: 0 }) - cheb(q, { col: 1, row: 0 }));
+      if (!strongs.length) continue;
+      const mem = lvl === 2 ? [...lows.slice(0, 2), ...strongs].slice(0, 3) : [lows[0], strongs[0]];
+      if ([me, ...others].some(o => o.hp > 0 && !mem.includes(o) && ((o.col === 0 && o.row === 0) || (o.col === 1 && o.row === 0) || (o.col === 0 && o.row === 1)))) continue;
+      forms.push({ kind: 'corner', mem, slot: null, t0: mem[0].t, roleT: 0 });
+    }
+  }
+  function formStep(b, fm, dt) {
+    const a = aiOf(b), hard = cfg.df === 2;
+    if (!fm.slot) { b.rotating = false; stepHop(b, dt); return; }   // roles are assigned at the next planning tick
+    const slot = slotOf(fm, b);
+    b.block = false;
+    if (!walk(b, slot.c, slot.r, dt)) return;   // still on the way to its post
+    const foes = [me, ...others].filter(o => alive(b, o));
+    const at = (c, r) => foes.find(o => o.col === c && o.row === r);
+    // Medium difficulty only holds the post; hard also turns to whoever hits it from the diagonal or from below, and turns back.
+    let want = slot.pri[0][2];
+    for (const [c, r, ang] of hard ? slot.pri : slot.pri.slice(0, 1)) if (at(c, r)) { want = ang; break; }
+    if (!slot.p) {
+      a.ev = a.ev.filter(e => b.t - e.t < 4);
+      b.block = hard && b.hp / HP_MAX < 0.55 && a.ev.reduce((n, e) => n + e.v, 0) > 18 && foes.some(o => cheb(o, b) === 1);
+    }
+    turnTo(b, want, dt); stepHop(b, dt);
+    a.cd -= dt;
+    if (a.cd <= 0 && b.hp > 0 && !b.rotating && !b.block) {
+      const victim = foes.find(o => targetable(b, o) && cheb(o, b) === 1 && canHit(b, o));
+      if (victim) { a.cd = D().cd; botSwing(b, victim); }
+    }
+  }
+  // Walls (hard only). Two bots of a team on the same enemy:
+  //  - vertical wall: next to each other on its left side (one on its row, one on the row above), where they hit the belly and throat
+  //    and it cannot slip past;
+  //  - upper wall: when the enemy is on the bottom row, on the row above it (one over it, one to the right of that), hitting the face
+  //    and cutting its way up.
+  // Not where the spot is too dangerous.
+  function wallGoal(b, t, f) {
+    if (!D().wall || !t || b.team === 0 || f < 0.5 || cheb(b, t) > 3) return null;
+    const mate = others.find(o => o !== b && o.bot && o.team === b.team && o.hp / HP_MAX >= 0.5 && !isOut(o) && !formOf(o) && o.ai && o.ai.tg === t && cheb(o, t) <= 3);
+    if (!mate) return null;
+    if (t.row === ROWS - 1) {
+      const x2 = t.col + 1 < COLS ? t.col + 1 : t.col - 1;
+      const first = b.col < mate.col || (b.col === mate.col && b.id < mate.id);
+      return { c: first ? Math.min(t.col, x2) : Math.max(t.col, x2), r: t.row - 1 };
+    }
+    if (t.col < 1) return null;
+    const rows = t.row > 0 ? [t.row - 1, t.row] : [t.row, t.row + 1];
+    const upper = b.row < mate.row || (b.row === mate.row && b.id < mate.id);
+    return { c: t.col - 1, r: upper ? rows[0] : rows[1] };
+  }
+
   function updateBot(b, dt) {
     const a = aiOf(b);
     if (b.hp <= 0) a.out = true;
@@ -893,9 +1060,11 @@ function hopTime(diff, back, fastDiag) {
     }
     // After its step a bot waits for the other bots and for every player to take theirs.
     if (!fightStart.go || !others.every(o => !o.bot || isOut(o) || (o.ai && o.ai.rn === cfg.rn && o.ai.stepped))) { b.rotating = false; stepHop(b, dt); return; }
+    const fm = formOf(b);
+    if (fm) { formStep(b, fm, dt); return; }
     const f = b.hp / HP_MAX;
     const t = pickTarget(b);
-    const fin = worthFinishing(b, t, f);
+    const fin = D().finish && worthFinishing(b, t, f);
     // Self-preservation: under 40% energy run and regenerate until 75%, unless there is a weak enemy to finish off.
     // Taking much more than it gives: pull back for a moment.
     if (a.mode === 'flee') { if (f >= 0.75) a.mode = 'fight'; } else if (f < 0.4) a.mode = 'flee';
@@ -929,16 +1098,30 @@ function hopTime(diff, back, fastDiag) {
     turnTo(b, a.aimA === null ? b.a : a.aimA, dt);
     stepHop(b, dt);
     a.think -= dt;
-    if (!b.hop && b.moveCd <= 0 && a.think <= 0) {
-      a.think = 0.1;
-      const k = tactics(b, t, f, 0.1, fin);
+    const wg = wallGoal(b, t, f);
+    let hold = false;
+    if (wg && cellFree(b, wg.c, wg.r) || (wg && b.col === wg.c && b.row === wg.r)) {
+      const tol = (12 + 0.45 * b.stats.def + 0.25 * b.stats.hit) * (0.4 + 0.6 * f);
+      const danger = Math.max(0, ...[me, ...others].filter(o => alive(b, o)).map(o => exposure(b, wg.c, wg.r, o)));
+      if (danger <= tol * 1.3) {
+        if (b.col === wg.c && b.row === wg.r) hold = true;
+        else if (!b.hop && b.moveCd <= 0 && a.think <= 0) {
+          a.think = D().think;
+          const st = stepToward(b, wg.c, wg.r);
+          if (st && tryHop(b, st.mx, st.my)) { hold = true; a.aimT = 0; }
+        }
+      }
+    }
+    if (!hold && !b.hop && b.moveCd <= 0 && a.think <= 0) {
+      a.think = D().think;
+      const k = tactics(b, t, f, D().think, fin);
       if (k && tryHop(b, k.mx, k.my)) { a.trail.push(b.col + ',' + b.row); if (a.trail.length > 4) a.trail.shift(); a.aimT = 0; }
     }
     a.cd -= dt;
     if (a.cd <= 0 && b.hp > 0 && !b.rotating) {
       // hits the target, or any other enemy that happens to be in reach
       const victim = canHit(b, t) ? t : [me, ...others].find(o => targetable(b, o) && canHit(b, o));
-      if (victim) { a.cd = 0.27; botStrike(b, victim); }
+      if (victim) { a.cd = D().cd; botSwing(b, victim); }
     }
   }
 
@@ -966,6 +1149,7 @@ function hopTime(diff, back, fastDiag) {
     if (host) {
       for (const o of [me, ...others]) if (!o.bot && o.hp <= 0) downed.add(o);   // the bots remember who they have knocked out
       updateStart(dt);
+      planForms(dt);
     }
     others.forEach(o => { if (o.bot && host) updateBot(o, dt); else updateRemote(o, dt); });
     for (let i = fx.length - 1; i >= 0; i--) { fx[i].t -= dt; fx[i].y -= 20 * dt; if (fx[i].t <= 0) fx.splice(i, 1); }
@@ -1162,6 +1346,7 @@ function hopTime(diff, back, fastDiag) {
     run.setAttribute('aria-pressed', cfg.run ? 'true' : 'false');
     const nb = cfg.bots.length;
     run.disabled = !nb; $('bot-reset').disabled = !nb;
+    $('bot-diff').value = String(cfg.df === undefined ? 1 : cfg.df);
     renderBotState();
   }
   function renderBotState() {
@@ -1188,7 +1373,9 @@ function hopTime(diff, back, fastDiag) {
       if (bot) { bot.team = team; changed = true; }
       else if (c.id === c.from) { if (team) cfg.teams[c.id] = team; else delete cfg.teams[c.id]; changed = true; }
     } else if (c.op === 'run') {
-      cfg.run = !!c.on; cfg.go = false; if (cfg.run) { cfg.rn++; downed.clear(); } changed = true;
+      cfg.run = !!c.on; cfg.go = false; forms.length = 0; if (cfg.run) { cfg.rn++; downed.clear(); } changed = true;
+    } else if (c.op === 'diff') {
+      cfg.df = Math.round(clamp(+c.lv || 0, 0, 2)); changed = true;
     } else if (c.op === 'bst') {
       const bot = cfg.bots.find(b => b.id === c.id);
       if (bot) { bot.st = sanitizeStats(c.st); changed = true; }
@@ -1196,7 +1383,7 @@ function hopTime(diff, back, fastDiag) {
       const src = cfg.bots.find(b => b.id === c.id);
       if (src) { cfg.bots.forEach(b => { b.st = sanitizeStats(src.st); }); changed = true; }
     } else if (c.op === 'resetbots') {
-      cfg.rs++; cfg.run = false; cfg.go = false; downed.clear(); changed = true;
+      cfg.rs++; cfg.run = false; cfg.go = false; forms.length = 0; downed.clear(); changed = true;
     } else if (c.op === 'clean') {   // forget the teams of players who left; drop the newest bots if the room is over full
       const alive = new Set([me.id, ...others.filter(o => !o.bot).map(o => o.id)]);
       for (const id in cfg.teams) if (!alive.has(id)) { delete cfg.teams[id]; changed = true; }
@@ -1206,7 +1393,7 @@ function hopTime(diff, back, fastDiag) {
   }
   function command(c) {
     c.from = me.id;
-    if (isHost()) hostApply(c); else sendNet({ t: 'cmd', op: c.op, id: c.id, team: c.team, c: c.c, r: c.r, on: c.on, st: c.st });
+    if (isHost()) hostApply(c); else sendNet({ t: 'cmd', op: c.op, id: c.id, team: c.team, c: c.c, r: c.r, on: c.on, st: c.st, lv: c.lv });
   }
   function becomeHost() {
     others.forEach(o => { if (o.bot) { o.hop = null; o.moveCd = 0; sendNet({ t: 'mv', b: o.id, col: o.col, row: o.row }); } });
@@ -1221,7 +1408,7 @@ function hopTime(diff, back, fastDiag) {
     return out;
   }
   function sanitizeCfg(raw) {
-    const out = { v: finite(raw.v, 0, 1e9, 0), seq: finite(raw.seq, 0, 1e6, 0), run: !!raw.run, go: !!raw.go, rn: finite(raw.rn, 0, 1e9, 0), rs: finite(raw.rs, 0, 1e9, 0), bots: [], teams: {} };
+    const out = { v: finite(raw.v, 0, 1e9, 0), seq: finite(raw.seq, 0, 1e6, 0), run: !!raw.run, go: !!raw.go, df: Math.round(finite(raw.df, 0, 2, 1)), rn: finite(raw.rn, 0, 1e9, 0), rs: finite(raw.rs, 0, 1e9, 0), bots: [], teams: {} };
     if (Array.isArray(raw.bots)) raw.bots.slice(0, MAX_CATS).forEach(b => {
       if (b && typeof b.id === 'string' && /^b\d{1,4}$/.test(b.id)) out.bots.push({ id: b.id, team: Math.round(finite(b.team, 0, 4, 0)), c: Math.round(finite(b.c, 0, COLS - 1, 0)), r: Math.round(finite(b.r, 0, ROWS - 1, 0)), a: finite(b.a, 0, 360, 180), st: sanitizeStats(b.st) });
     });
@@ -1333,7 +1520,7 @@ function hopTime(diff, back, fastDiag) {
         break;
       }
       case 'full': setStatus('Кімната заповнена (до 8 гравців). Оберіть інший код.', 'bad'); break;
-      case 'cmd': if (isHost()) hostApply({ op: String(m.op), id: String(m.id), team: m.team, c: m.c, r: m.r, on: m.on, st: m.st, from: m.from }); break;
+      case 'cmd': if (isHost()) hostApply({ op: String(m.op), id: String(m.id), team: m.team, c: m.c, r: m.r, on: m.on, st: m.st, lv: m.lv, from: m.from }); break;
       case 'cfg':
         if (!isHost() && m.cfg && typeof m.cfg === 'object') { cfg = sanitizeCfg(m.cfg); syncCats(); refreshStatus(); }
         break;
@@ -1517,6 +1704,7 @@ function hopTime(diff, back, fastDiag) {
   window.addEventListener('keydown', e => { if (e.code === 'Escape') setPlacing(false); });
   $('bot-run').addEventListener('click', () => command({ op: 'run', on: !cfg.run }));
   $('bot-reset').addEventListener('click', () => command({ op: 'resetbots' }));
+  $('bot-diff').addEventListener('change', e => command({ op: 'diff', lv: +e.target.value }));
   setSolo();
   {
     const pre = (new URLSearchParams(location.search).get('room') || '').toUpperCase().replace(/[^A-Z0-9_-]/g, '');
@@ -1533,7 +1721,7 @@ function hopTime(diff, back, fastDiag) {
   }
   update(0); draw();
   requestAnimationFrame(frame);
-  window.__game = { me, others, myValue, hopInfo, downed, fightStart, exposure, aimFor, tactics, worthFinishing, chooseRetreat, setSkin, SKINS, noteTaken, aiOf, strike, partFor, canHit, net, getCfg: () => cfg, isHost, getMode: () => mode };
+  window.__game = { me, others, command, forms, DIFF, D, myValue, hopInfo, downed, fightStart, exposure, aimFor, tactics, worthFinishing, chooseRetreat, setSkin, SKINS, noteTaken, aiOf, strike, partFor, canHit, net, getCfg: () => cfg, isHost, getMode: () => mode };
 })();
 </script>
 
