@@ -239,7 +239,7 @@
   <div class="log" id="log" aria-live="off"><span class="k">Hit log</span><ol id="log-list"></ol></div>
   </div>
 
-  <p class="hint"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move, diagonals <kbd>Q</kbd> <kbd>E</kbd> <kbd>Z</kbd> <kbd>X</kbd>. Arrow: <kbd>J</kbd> counter-clockwise, <kbd>L</kbd> clockwise. <kbd>I</kbd> hit (not while the arrow is turning), <kbd>K</kbd> block (hold). <kbd>G</kbd> grid. The cat hops between cells: quick along the arrow, and the larger the angle to the arrow, the longer the penalty. Straight hops are quick while the arrow is between the two diagonals on that side. A diagonal hop (and a diagonal hit) is quick only when the arrow is inside the sector of that diagonal. The keys work with any keyboard layout.</p>
+  <p class="hint"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move, diagonals <kbd>Q</kbd> <kbd>E</kbd> <kbd>Z</kbd> <kbd>X</kbd>. Arrow: <kbd>J</kbd> counter-clockwise, <kbd>L</kbd> clockwise. <kbd>I</kbd> hit (not while the arrow is turning), <kbd>K</kbd> block (hold; no hopping or turning the arrow in a block). <kbd>G</kbd> grid. The cat hops between cells: quick along the arrow, and the larger the angle to the arrow, the longer the penalty. Straight hops are quick while the arrow is between the two diagonals on that side. A diagonal hop (and a diagonal hit) is quick only when the arrow is inside the sector of that diagonal. The keys work with any keyboard layout.</p>
 
 
   <details>
@@ -301,7 +301,7 @@
   const HOP = 0.14;
 // Time of one hop (s) by the angle between the hop and the arrow, measured with a Back of 0 points.
 // Fitted to timed runs of three cats (Back 10.5, 57.4 and 66.4).
-const HOP_TABLE = [[0, 0.15], [45, 0.49], [90, 0.875], [135, 1.25], [180, 1.889]];
+const HOP_TABLE = [[0, 0.125], [45, 0.49], [90, 0.875], [135, 1.25], [180, 1.889]];
 const HOP_K = 128;
 const hopFloor = diff => 0.115 + 0.17 * Math.min(diff, 45) / 45;
 function hopTime(diff, back, fastDiag) {
@@ -679,8 +679,8 @@ function hopTime(diff, back, fastDiag) {
   function updateMe(dt) {
     if (!common(me, dt)) { me.moving = false; me.block = false; return; }
     const rot = (keys.KeyL ? 1 : 0) - (keys.KeyJ ? 1 : 0);
-    if (rot) me.a = norm(me.a + rot * aimSpeed(me) * dt);
     me.block = !!keys.KeyK;
+    if (rot && !me.block) me.a = norm(me.a + rot * aimSpeed(me) * dt);   // no turning the arrow in a block
     stepHop(me, dt);
     // About 4 hits a second; holding I repeats the hit. No hits while the block is up or the arrow is turning.
     if ((keys.KeyI || tapped.KeyI) && me.hp > 0 && !me.block && !keys.KeyJ && !keys.KeyL && me.atkCd <= 0) { me.atkCd = 0.27; myAttack(); }
@@ -818,6 +818,7 @@ function hopTime(diff, back, fastDiag) {
     return best;
   }
   function turnTo(b, want, dt) {
+    if (b.block) { b.rotating = false; return; }   // no turning the arrow in a block
     const d = wrap180(want - b.a), step = aimSpeed(b) * dt;
     b.a = norm(b.a + clamp(d, -step, step));
     b.rotating = Math.abs(d) > 0.5;
@@ -880,9 +881,9 @@ function hopTime(diff, back, fastDiag) {
   // decisions; sweep: how far ahead (s) it reads where an enemy arrow is turning; best: aims at the most painful part;
   // narrow: may go for neck and throat; finish: finishes off weak enemies; corner/wall: team formations.
   const DIFF = [
-    { name: 'Easy', hit: 0.5, cd: 0.45, think: 0.35, sweep: 0, best: false, narrow: false, finish: false, corner: false, wall: false, tricks: false },
-    { name: 'Medium', hit: 0.72, cd: 0.34, think: 0.2, sweep: 0.35, best: true, narrow: false, finish: true, corner: true, wall: false, tricks: false },
-    { name: 'Hard', hit: 0.85, cd: 0.3, think: 0.1, sweep: 0.6, best: true, narrow: true, finish: true, corner: true, wall: true, tricks: true }
+    { name: 'Easy', hit: 0.5, cd: 0.45, think: 0.35, sweep: 0, best: false, narrow: false, finish: false, corner: false, wall: false, tricks: false, block: 0 },
+    { name: 'Medium', hit: 0.72, cd: 0.34, think: 0.2, sweep: 0.35, best: true, narrow: false, finish: true, corner: true, wall: false, tricks: false, block: 0.45 },
+    { name: 'Hard', hit: 0.85, cd: 0.3, think: 0.1, sweep: 0.6, best: true, narrow: true, finish: true, corner: true, wall: true, tricks: true, block: 0.6 }
   ];
   const D = () => DIFF[cfg.df === undefined ? 1 : clamp(cfg.df, 0, 2)];
   function botSwing(b, victim) { if (Math.random() < D().hit) botStrike(b, victim); else b.atkFx = 0.18; }
@@ -1065,6 +1066,22 @@ function hopTime(diff, back, fastDiag) {
     if (a.mode === 'fight' && a.regroupT <= 0 && pressure > 26 && f < 0.7) { a.regroupT = 1.6; a.ev.length = 0; a.plan = null; }
     if (a.regroupT > 0) a.regroupT -= dt;
     if (a.cautious > 0) a.cautious -= dt;
+    // Pinned and hurt while a teammate is still up: hold a block and wait for help (no moving, no turning, no hitting).
+    // block = the energy share under which it does this; it lets go when nobody can hit it, when it has recovered,
+    // when the team is gone, or after 10 s, and then waits 3 s before it blocks again.
+    if (a.blkCd > 0) a.blkCd -= dt;
+    if (D().block && !b.hop) {
+      const near = [me, ...others].filter(o => alive(b, o) && cheb(o, b) === 1 && canHit(o, b));
+      if (a.blk) {
+        a.blkT += dt;
+        if (!near.length || f >= 0.7 || !teamUp(b) || a.blkT > 10) { a.blk = false; a.blkCd = 3; }
+      } else if (!(a.blkCd > 0) && near.length && f < D().block && teamUp(b) && pressure > 10
+        && (b.col === 0 || b.col === COLS - 1 || b.row === 0 || b.row === ROWS - 1 || chooseRetreat(b) === null)) {
+        a.blk = true; a.blkT = 0; a.plan = null;
+      }
+    } else a.blk = false;
+    b.block = !!a.blk;
+    if (a.blk) { b.rotating = false; stepHop(b, dt); return; }
     if ((a.mode === 'flee' && !fin) || a.regroupT > 0) {
       const foes = [me, ...others].filter(o => alive(b, o));
       const dmin = foes.length ? Math.min(...foes.map(o => cheb(o, b))) : 9;
