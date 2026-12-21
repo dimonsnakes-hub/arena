@@ -1,4 +1,4 @@
-// Котяча поляна: сервер кімнат. Без залежностей, потрібен лише Node 18+.
+// Cat Meadow: room server. No dependencies, needs Node 18+ only.
 // Роздає index.html і передає повідомлення між гравцями однієї кімнати через WebSocket.
 'use strict';
 const http = require('http');
@@ -188,4 +188,4 @@ setInterval(() => {
   }
 }, 25000).unref();
 
-server.listen(PORT, () => console.log('Котяча поляна: http://localhost:' + PORT));
+server.listen(PORT, () => console.log('Cat Meadow: http://localhost:' + PORT));

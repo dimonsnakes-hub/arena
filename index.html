@@ -1,6 +1,6 @@
-<title>Котяча поляна</title>
+<title>Cat Meadow</title>
 <meta name="claude:viewport-fit-sides" content="cover">
-<meta name="claude:search" content="Браузерна міні-гра про бій котів на полі 10 на 6 клітинок. Стрибки по клітинках клавішами WASD і QEZX, поворот стрілки на J і L, удар на I, блок на K. Стрілка показує енергію: зелена частина залишилась, червона збита. Шкода залежить від частини тіла, у яку влучили. Схожа на прості браузерні ігри про котів.">
+<meta name="claude:search" content="Browser mini-game about cats fighting on a 10 by 6 cell field. Hop between cells with WASD and QEZX, turn the arrow with J and L, hit with I, block with K. The arrow shows energy: green is what is left, red is what has been knocked off. Damage depends on the body part that is hit. Play against bots or online with friends. Similar to simple browser cat-fighting games.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700&family=Unbounded:wght@500&display=swap">
 <style>
   /* Layout: one centered column, the meadow canvas is the hero, HUD and settings sit under it. */
@@ -192,65 +192,63 @@
 
 <main class="wrap">
   <header>
-    <h1>Котяча поляна</h1>
-    <p class="lede">Прототип бою. Рухайтесь клавішами, крутіть стрілку, б'йте ворожого кота і ставте блок. Місце влучання залежить від кута вашої стрілки відносно ворога.</p>
+    <h1>Cat Meadow</h1>
+    <p class="lede">Combat prototype. Move with the keys, turn the arrow, hit an enemy cat and raise a block. Where a hit lands depends on the angle of your arrow relative to the enemy.</p>
   </header>
 
-  <section class="lobby" aria-label="Режим гри">
+  <section class="lobby" aria-label="Game mode">
     <div class="lobby-row">
-      <div class="seg" role="group" aria-label="Режим">
-        <button id="m-solo" type="button" aria-pressed="true">З ботами</button>
-        <button id="m-online" type="button" aria-pressed="false">Онлайн</button>
+      <div class="seg" role="group" aria-label="Mode">
+        <button id="m-solo" type="button" aria-pressed="true">With bots</button>
+        <button id="m-online" type="button" aria-pressed="false">Online</button>
       </div>
-      <span id="net-ping" aria-live="off"></span><span id="net-status" role="status">Гра з ботами. Для гри з друзями оберіть «Онлайн».</span>
+      <span id="net-ping" aria-live="off"></span><span id="net-status" role="status">Playing with bots. Choose “Online” to play with friends.</span>
     </div>
     <form id="room-form" class="lobby-row" hidden>
-      <label for="room-code">Код кімнати <input id="room-code" type="text" maxlength="24" autocomplete="off" spellcheck="false"></label>
-      <button id="room-join" type="submit">Приєднатися</button>
-      <button id="room-copy" type="button" hidden>Скопіювати посилання</button>
+      <label for="room-code">Room code <input id="room-code" type="text" maxlength="24" autocomplete="off" spellcheck="false"></label>
+      <button id="room-join" type="submit">Join</button>
+      <button id="room-copy" type="button" hidden>Copy link</button>
     </form>
-    <div class="lobby-row"><strong>Ваш вигляд</strong><div id="skins" class="skins" role="group" aria-label="Вигляд вашого кота"></div></div>
+    <div class="lobby-row"><strong>Your look</strong><div id="skins" class="skins" role="group" aria-label="Your cat's look"></div></div>
     <div class="roster-box">
-      <div class="lobby-row"><strong>Склад і команди</strong><span id="roster-count"></span><button id="bot-add" type="button" aria-pressed="false">Додати бота</button><label for="new-team">Команда нових <select id="new-team"><option value="0">Без команди</option><option value="1">Команда 1</option><option value="2">Команда 2</option><option value="3">Команда 3</option><option value="4">Команда 4</option></select></label></div>
+      <div class="lobby-row"><strong>Roster and teams</strong><span id="roster-count"></span><button id="bot-add" type="button" aria-pressed="false">Add bot</button><label for="new-team">New bots' team <select id="new-team"><option value="0">No team</option><option value="1">Team 1</option><option value="2">Team 2</option><option value="3">Team 3</option><option value="4">Team 4</option></select></label></div>
       <ul id="roster"></ul>
-      <p class="hint" style="margin:0">Свою команду й команди ботів обирає кожен гравець. Свої по команді теж можуть влучити одне в одного, якщо стрілка дивиться на них. Боти б'ють лише чужих. Боти стоять, поки хтось не натисне «Старт ботів» поруч із журналом.</p>
+      <p class="hint" style="margin:0">Every player picks their own team and the bots' teams. Teammates can hit each other too if the arrow points at them. Bots only hit enemies. Bots stand still until someone presses “Start bots” next to the field.</p>
     </div>
   </section>
 
   <div class="play">
   <div class="col">
   <div class="stage">
-    <canvas id="field" tabindex="0" role="img" aria-label="Поле 10 на 6 клітинок із двома котами та стрілками енергії"></canvas>
+    <canvas id="field" tabindex="0" role="img" aria-label="Field of 10 by 6 cells with cats and energy arrows"></canvas>
   </div>
 
   <dl class="hud" role="status" aria-live="off" style="margin:0">
-    <div><dt>Ваша енергія</dt><dd class="v" id="h-hp" style="margin:0">100</dd></div>
-    <div><dt id="k-ehp">Супротивники</dt><dd class="v" id="h-ehp" style="margin:0">100</dd></div>
-    <div><dt>Кут стрілки</dt><dd class="v" id="h-angle" style="margin:0">0°</dd></div>
-    <div><dt>Стан</dt><dd class="v" id="h-state" style="margin:0">вільний</dd></div>
+    <div><dt>Your energy</dt><dd class="v" id="h-hp" style="margin:0">100</dd></div>
+    <div><dt id="k-ehp">Opponents</dt><dd class="v" id="h-ehp" style="margin:0">100</dd></div>
+    <div><dt>Arrow angle</dt><dd class="v" id="h-angle" style="margin:0">0°</dd></div>
+    <div><dt>State</dt><dd class="v" id="h-state" style="margin:0">free</dd></div>
   </dl>
   </div>
   <div class="botctl">
-    <button id="bot-run" type="button" aria-pressed="false">Старт ботів</button>
-    <button id="bot-reset" type="button">Скинути ботів</button>
-    <label class="diff">Складність <select id="bot-diff"><option value="0">Легка</option><option value="1" selected>Середня</option><option value="2">Складна</option></select></label>
-    <span id="bot-state" role="status">Боти чекають на старт.</span>
+    <button id="bot-run" type="button" aria-pressed="false">Start bots</button>
+    <button id="bot-reset" type="button">Reset bots</button>
+    <label class="diff">Difficulty <select id="bot-diff"><option value="0">Easy</option><option value="1" selected>Medium</option><option value="2">Hard</option></select></label>
+    <span id="bot-state" role="status">Bots are waiting for the start.</span>
   </div>
-  <div class="log" id="log" aria-live="off"><span class="k">Журнал ударів</span><ol id="log-list"></ol></div>
+  <div class="log" id="log" aria-live="off"><span class="k">Hit log</span><ol id="log-list"></ol></div>
   </div>
 
-  <p class="hint"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> рух, діагоналі <kbd>Q</kbd> <kbd>E</kbd> <kbd>Z</kbd> <kbd>X</kbd>. Стрілка: <kbd>J</kbd> проти годинникової, <kbd>L</kbd> за годинниковою. <kbd>I</kbd> удар (не під час повороту стрілки), <kbd>K</kbd> блок (тримати). <kbd>G</kbd> сітка. Кіт стрибає по клітинках: уздовж стрілки швидко, а що більший кут до стрілки, то довший штраф. Прямо кіт біжить швидко, поки стрілка між двома діагоналями з того боку. По діагоналі швидко стрибати і бити можна лише коли стрілка в секторі цієї діагоналі. Клавіші працюють і з українською розкладкою.</p>
+  <p class="hint"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move, diagonals <kbd>Q</kbd> <kbd>E</kbd> <kbd>Z</kbd> <kbd>X</kbd>. Arrow: <kbd>J</kbd> counter-clockwise, <kbd>L</kbd> clockwise. <kbd>I</kbd> hit (not while the arrow is turning), <kbd>K</kbd> block (hold). <kbd>G</kbd> grid. The cat hops between cells: quick along the arrow, and the larger the angle to the arrow, the longer the penalty. Straight hops are quick while the arrow is between the two diagonals on that side. A diagonal hop (and a diagonal hit) is quick only when the arrow is inside the sector of that diagonal. The keys work with any keyboard layout.</p>
 
 
   <details>
-    <summary>Параметри котів</summary>
+    <summary>Settings</summary>
     <div class="panel-body">
-      <p>Це збірка: сума всіх п'яти значень не більше 100, тож сильну сторону треба купити слабкістю в іншій. За замовчуванням по 20. Удар: скільки енергії збиває один удар. Захист: наскільки менше шкоди. Стрілка: швидкість повороту. Зад: чим більше, тим коротша затримка після стрибка не за стрілкою. Регенерація: відновлення за один тік (5 с).</p>
-      <div class="group"><h2>Ви</h2><div class="stats" id="stats-me"></div></div>
+      <p>Cat stats are under the ⚙ button next to each cat in the roster at the top. It is a budget: the five values add up to at most 100, so a strength has to be paid for with a weakness. The default is 20 each. Hit: how much energy one hit takes. Defense: how much less damage you take. Aim: arrow turning speed. Hind: the larger it is, the shorter the delay after a hop that does not follow the arrow. Regen: energy restored per tick (5 s).</p>
       <div class="toggles">
-        <label><input id="chk-grid" type="checkbox" checked> Сітка 10 × 6</label>
+        <label><input id="chk-grid" type="checkbox" checked> 10 × 6 grid</label>
       </div>
-      <button id="reset" type="button">Повернути значення за замовчуванням</button>
     </div>
   </details>
 </main>
@@ -261,11 +259,11 @@
   const COLS = 10, ROWS = 6, CW = 100, CH = 1000 / 6, W = COLS * CW, H = ROWS * CH, U = 1.2; // the field is 1000 x 1000, U scales cats and arrows
   const HP_MAX = 100;
   const ATK_COST = 1.5; // every swing costs the attacker this much energy
-  const STAT_DEFS = [['hit', 'Удар'], ['def', 'Захист'], ['aim', 'Стрілка'], ['back', 'Зад'], ['regen', 'Регенерація']];
+  const STAT_DEFS = [['hit', 'Hit'], ['def', 'Defense'], ['aim', 'Aim'], ['back', 'Hind'], ['regen', 'Regen']];
   const mkStats = () => ({ hit: 20, def: 20, aim: 20, back: 20, regen: 20 });
   // Damage in energy points (of 100) with 0 in Hit against a target with 0 in Defense.
   const MULT = { tail: 5.3, paws: 7.95, back: 11.9, face: 19.85, belly: 23.9, neck: 30.5, throat: 37 };
-  const PART_UA = { tail: 'Хвіст', paws: 'Лапи', back: 'Спина', face: 'Морда', belly: 'Живіт', neck: 'Шия', throat: 'Горло' };
+  const PART_UA = { tail: 'Tail', paws: 'Paws', back: 'Back', face: 'Face', belly: 'Belly', neck: 'Neck', throat: 'Throat' };
   const show = { grid: true, ai: true };
   const rad = d => d * Math.PI / 180;
   const deg = r => r * 180 / Math.PI;
@@ -325,13 +323,13 @@ function hopTime(diff, back, fastDiag) {
     a = norm(a);
     if (-Math.cos(rad(a)) >= -0.001) {
       const down = wrap180(a - 180);
-      if (down >= 18) return 'paws';
-      if (down >= -3.5) return 'belly';
-      if (down >= -6.5) return 'throat';
+      if (down >= 12) return 'paws';
+      if (down >= -6.5) return 'belly';
+      if (down >= -9.5) return 'throat';
       return 'face';
     }
     const down = wrap180(-a);
-    if (down >= 38) return 'tail';
+    if (down >= 30) return 'tail';
     if (down >= -8) return 'back';
     if (down >= -11) return 'neck';
     return 'face';
@@ -378,8 +376,8 @@ function hopTime(diff, back, fastDiag) {
     if (att.hp <= 0) return;
     att.atkFx = 0.18;
     if (!canHit(att, def)) {
-      fx.push({ x: att.x, y: att.y - 76, t: 0.7, text: 'мимо', color: '#e7ecde' });
-      if (who === 'me') log('Ви: промах');
+      fx.push({ x: att.x, y: att.y - 76, t: 0.7, text: 'miss', color: '#e7ecde' });
+      if (who === 'me') log('You: miss');
       return;
     }
     att.hp = Math.max(0, att.hp - ATK_COST);   // only a swing that lands costs energy
@@ -388,9 +386,9 @@ function hopTime(diff, back, fastDiag) {
     def.hp = Math.max(0, def.hp - dmg);
     const txt = '−' + dmg.toFixed(1);
     fx.push({ x: def.x, y: def.y - 76, t: 0.9, text: txt, color: '#ff7a6b' });
-    log((who === 'me' ? 'Ви → ворог: ' : 'Ворог → ви: ') + PART_UA[part] + (blocked ? ' (блок)' : '') + ' ' + txt);
+    log((who === 'me' ? 'You → enemy: ' : 'Enemy → you: ') + PART_UA[part] + (blocked ? ' (block)' : '') + ' ' + txt);
     // A knocked-out cat keeps moving, with a fully red arrow; its energy starts to come back 5 s later.
-    if (was > 0 && def.hp <= 0) { def.regenT = 0; log((who === 'me' ? 'Ворога' : 'Вас') + ' збито'); }
+    if (was > 0 && def.hp <= 0) { def.regenT = 0; log(who === 'me' ? 'Enemy knocked out' : 'You were knocked out'); }
   }
 
   /* ---------- Meadow, drawn once ---------- */
@@ -567,8 +565,8 @@ function hopTime(diff, back, fastDiag) {
   window.addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
 
   /* ---------- Settings panel ---------- */
-  const PRESETS = [['Танк', { back: 20, hit: 40, def: 40 }], ['Стрілочник', { aim: 60, regen: 20, hit: 20 }], ['Задник', { back: 65, regen: 15, hit: 20 }],
-    ['Солянка', { aim: 30, hit: 30, regen: 30, def: 10 }], ['Захистореген', { def: 50, regen: 50 }], ['Задощит', { back: 50, def: 50 }]];
+  const PRESETS = [['Tank', { back: 20, hit: 40, def: 40 }], ['Aimer', { aim: 60, regen: 20, hit: 20 }], ['Hinder', { back: 65, regen: 15, hit: 20 }],
+    ['Mixed', { aim: 30, hit: 30, regen: 30, def: 10 }], ['Shield-regen', { def: 50, regen: 50 }], ['Hind-shield', { back: 50, def: 50 }]];
   function buildStats(host, stats, prefix, onChange) {
     host.textContent = '';
     const bar = document.createElement('div'); bar.className = 'presets';
@@ -578,7 +576,7 @@ function hopTime(diff, back, fastDiag) {
     const inputs = {};
     const refresh = () => {
       const used = STAT_DEFS.reduce((n, [k]) => n + stats[k], 0);
-      left.textContent = 'Розподілено ' + used + ' із 100, вільно ' + (100 - used);
+      left.textContent = 'Allocated ' + used + ' of 100, free ' + (100 - used);
     };
     STAT_DEFS.forEach(([k, name]) => {
       const lab = document.createElement('label');
@@ -607,17 +605,10 @@ function hopTime(diff, back, fastDiag) {
       bt.title = STAT_DEFS.filter(([k]) => v[k]).map(([k, nm]) => nm + ' ' + v[k]).join(', ');
       bt.addEventListener('click', () => setAll(v)); bar.appendChild(bt);
     });
-    const zero = document.createElement('button'); zero.type = 'button'; zero.textContent = 'Скинути здібності'; zero.title = 'Усі п\u2019ять значень стануть 0';
+    const zero = document.createElement('button'); zero.type = 'button'; zero.textContent = 'Reset stats'; zero.title = 'All five values become 0';
     zero.addEventListener('click', () => setAll({})); bar.appendChild(zero);
   }
-  const sMe = document.getElementById('stats-me');
-  buildStats(sMe, me.stats, 'me-');
   chkGrid.addEventListener('change', () => { show.grid = chkGrid.checked; });
-  document.getElementById('reset').addEventListener('click', () => {
-    me.stats = mkStats();
-    buildStats(sMe, me.stats, 'me-');
-    me.hp = HP_MAX;
-  });
 
   /* ---------- Simulation ---------- */
   const hHp = document.getElementById('h-hp'), hEhp = document.getElementById('h-ehp');
@@ -750,7 +741,7 @@ function hopTime(diff, back, fastDiag) {
   // What b can hit on t from this cell with its own arrow, counting the time the arrow needs to turn there.
   function myValue(b, col, row, t) {
     if (cheb(t, { col, row }) !== 1) return 0;
-    const R = Math.min(120, aimSpeed(b) * 0.5), n = Math.ceil(R / 3), okNarrow = b.stats.aim >= 35 && D().narrow;
+    const R = Math.min(120, aimSpeed(b) * 0.5), n = Math.ceil(R / 3), okNarrow = D().narrow;
     let best = 0;
     for (let i = -n; i <= n; i++) {
       const d = Math.max(-R, Math.min(R, i * 3)), att = { col, row, a: norm(b.a + d), stats: b.stats };
@@ -765,7 +756,7 @@ function hopTime(diff, back, fastDiag) {
   // for a bot with enough points in Aim). Further away: at the target.
   function aimFor(b, t) {
     if (D().best && cheb(t, b) === 1) {
-      const R = Math.min(150, aimSpeed(b) * 0.6), n = Math.round(R / 1.5), okNarrow = b.stats.aim >= 35 && D().narrow;
+      const R = Math.min(150, aimSpeed(b) * 0.6), n = Math.round(R / 1.5), okNarrow = D().narrow;
       let best = null;
       for (let i = -n; i <= n; i++) {
         const d = i * 1.5, ang = norm(b.a + d), att = { col: b.col, row: b.row, a: ang, stats: b.stats };
@@ -888,9 +879,9 @@ function hopTime(diff, back, fastDiag) {
   // decisions; sweep: how far ahead (s) it reads where an enemy arrow is turning; best: aims at the most painful part;
   // narrow: may go for neck and throat; finish: finishes off weak enemies; corner/wall: team formations.
   const DIFF = [
-    { name: 'Легка', hit: 0.5, cd: 0.45, think: 0.35, sweep: 0, best: false, narrow: false, finish: false, corner: false, wall: false, tricks: false },
-    { name: 'Середня', hit: 0.72, cd: 0.34, think: 0.2, sweep: 0.35, best: true, narrow: false, finish: true, corner: true, wall: false, tricks: false },
-    { name: 'Складна', hit: 0.85, cd: 0.3, think: 0.1, sweep: 0.6, best: true, narrow: true, finish: true, corner: true, wall: true, tricks: true }
+    { name: 'Easy', hit: 0.5, cd: 0.45, think: 0.35, sweep: 0, best: false, narrow: false, finish: false, corner: false, wall: false, tricks: false },
+    { name: 'Medium', hit: 0.72, cd: 0.34, think: 0.2, sweep: 0.35, best: true, narrow: false, finish: true, corner: true, wall: false, tricks: false },
+    { name: 'Hard', hit: 0.85, cd: 0.3, think: 0.1, sweep: 0.6, best: true, narrow: true, finish: true, corner: true, wall: true, tricks: true }
   ];
   const D = () => DIFF[cfg.df === undefined ? 1 : clamp(cfg.df, 0, 2)];
   function botSwing(b, victim) { if (Math.random() < D().hit) botStrike(b, victim); else b.atkFx = 0.18; }
@@ -1154,13 +1145,13 @@ function hopTime(diff, back, fastDiag) {
     others.forEach(o => { if (o.bot && host) updateBot(o, dt); else updateRemote(o, dt); });
     for (let i = fx.length - 1; i >= 0; i--) { fx[i].t -= dt; fx[i].y -= 20 * dt; if (fx[i].t <= 0) fx.splice(i, 1); }
     setText(hHp, Math.round(me.hp) + ' / ' + HP_MAX);
-    setText(hEhp, others.length ? others.map(o => label(o) + ' ' + Math.round(o.hp)).join(' · ') : 'нікого немає');
+    setText(hEhp, others.length ? others.map(o => label(o) + ' ' + Math.round(o.hp)).join(' · ') : 'nobody');
     setText(hAngle, me.a.toFixed(1) + '°');
-    let st = 'вільний';
-    if (me.hp <= 0) st = 'збитий';
-    else if (me.block) st = 'блок';
-    else if (me.moveCd > 0 && me.lastPen > 0.1) st = 'штраф ' + Math.min(me.lastPen, me.moveCd).toFixed(1) + ' с';
-    else if (me.moveCd > 0) st = 'стрибок';
+    let st = 'free';
+    if (me.hp <= 0) st = 'knocked out';
+    else if (me.block) st = 'block';
+    else if (me.moveCd > 0 && me.lastPen > 0.1) st = 'penalty ' + Math.min(me.lastPen, me.moveCd).toFixed(1) + ' s';
+    else if (me.moveCd > 0) st = 'hop';
     setText(hState, st);
   }
 
@@ -1179,7 +1170,7 @@ function hopTime(diff, back, fastDiag) {
     order.forEach(c => drawArrow(ctx, c));
     ctx.font = '700 15px Manrope, system-ui, sans-serif'; ctx.textAlign = 'center';
     others.forEach(o => { ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.6)'; ctx.strokeText(label(o), o.x, o.y + 78); ctx.fillStyle = o.team ? TEAM_COLORS[o.team] : '#fff'; ctx.fillText(label(o), o.x, o.y + 78); });
-    ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.6)'; ctx.strokeText('Ви', me.x, me.y + 78); ctx.fillStyle = me.team ? TEAM_COLORS[me.team] : '#fff'; ctx.fillText('Ви', me.x, me.y + 78);
+    ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.6)'; ctx.strokeText('You', me.x, me.y + 78); ctx.fillStyle = me.team ? TEAM_COLORS[me.team] : '#fff'; ctx.fillText('You', me.x, me.y + 78);
     if (placing && hover && !occupied(hover) && others.length + 1 < MAX_CATS) {
       const gx = (hover.col + 0.5) * CW, gy = (hover.row + 0.5) * CH, ga = hover.col >= COLS / 2 ? 180 : 0;
       ctx.fillStyle = 'rgba(255,255,255,.22)'; ctx.fillRect(hover.col * CW, hover.row * CH, CW, CH);
@@ -1199,11 +1190,11 @@ function hopTime(diff, back, fastDiag) {
   /* ---------- Teams, bots and online play ---------- */
   const SPAWN = [[2, 3], [7, 3], [4, 1], [5, 4], [1, 1], [8, 1], [1, 5], [8, 5]];
   const TEAM_COLORS = ['', '#ef5b4d', '#4aa3ff', '#f3b73f', '#b98cff'];
-  const TEAM_NAMES = ['Без команди', 'Команда 1', 'Команда 2', 'Команда 3', 'Команда 4'];
+  const TEAM_NAMES = ['No team', 'Team 1', 'Team 2', 'Team 3', 'Team 4'];
   const MAX_CATS = 8;
   const net = { ws: null, id: null, room: null, slot: 0, order: 0, timer: 0, pt: 0, open: false, q: 0, pending: new Map(), rtt: 0 };
   const $ = id => document.getElementById(id);
-  const label = c => c.bot ? 'Б' + c.id.slice(1) : 'Г' + (c.slot + 1);
+  const label = c => c.bot ? 'B' + c.id.slice(1) : 'P' + (c.slot + 1);
   const finite = (v, lo, hi, d) => (typeof v === 'number' && isFinite(v)) ? clamp(v, lo, hi) : d;
   const r1 = v => Math.round(v * 10) / 10;
   const spawnAngle = (col, row) => norm(deg(Math.atan2(-(3 - row), -(4.5 - col))));
@@ -1222,7 +1213,7 @@ function hopTime(diff, back, fastDiag) {
   function refreshStatus() {
     if (mode !== 'online' || !net.open) return;
     const humans = others.filter(o => !o.bot).length + 1, bots = others.length + 1 - humans;
-    setStatus('Кімната ' + net.room + ' · ви Г' + (net.slot + 1) + ' · гравців: ' + humans + (bots ? ', ботів: ' + bots : '') + (isHost() && bots ? ' · боти рахуються у вас' : ''), 'ok');
+    setStatus('Room ' + net.room + ' · you are P' + (net.slot + 1) + ' · players: ' + humans + (bots ? ', bots: ' + bots : '') + (isHost() && bots ? ' · the bots run on your device' : ''), 'ok');
   }
   function resetLocal(slot) {
     const [c, r] = SPAWN[slot % SPAWN.length];
@@ -1265,7 +1256,7 @@ function hopTime(diff, back, fastDiag) {
     }
     return best || [5, 2];
   }
-  // 'Скинути ботів': back to the cells they were placed on, full energy, waiting for the start.
+  // 'Reset bots': back to the cells they were placed on, full energy, waiting for the start.
   function resetBotCat(o, b) {
     o.col = b.c; o.row = b.r; o.x = o.tx = (b.c + 0.5) * CW; o.y = o.ty = (b.r + 0.5) * CH;
     o.a = b.a; o.hp = HP_MAX; o.hop = null; o.moveCd = 0; o.left = []; o.block = false; o.ai = null; o.koT = 0; o.regenT = 0;
@@ -1306,31 +1297,37 @@ function hopTime(diff, back, fastDiag) {
       const li = document.createElement('li');
       const dot = document.createElement('span'); dot.className = 'dot';
       if (c.team) dot.style.background = TEAM_COLORS[c.team];
-      const name = document.createElement('span'); name.className = 'rname'; name.textContent = c === me ? 'Ви' : label(c);
+      const name = document.createElement('span'); name.className = 'rname'; name.textContent = c === me ? 'You' : label(c);
       const sel = document.createElement('select');
-      sel.id = 'team-' + c.id; sel.setAttribute('aria-label', 'Команда: ' + name.textContent);
+      sel.id = 'team-' + c.id; sel.setAttribute('aria-label', 'Team: ' + name.textContent);
       TEAM_NAMES.forEach((n, i) => { const o = document.createElement('option'); o.value = i; o.textContent = n; sel.appendChild(o); });
       sel.value = c.team; sel.disabled = !(c === me || c.bot);
       sel.addEventListener('change', () => command({ op: 'team', id: c.id, team: +sel.value }));
       li.append(dot, name, sel);
-      if (c.bot) {
+      const key = c === me ? '#me' : c.id;
+      if (c.bot || c === me) {
         const g = document.createElement('button');
-        g.type = 'button'; g.className = 'x'; g.textContent = '⚙'; g.title = 'Здібності бота'; g.setAttribute('aria-label', 'Здібності ' + name.textContent);
-        g.setAttribute('aria-expanded', expanded.has(c.id) ? 'true' : 'false');
-        g.addEventListener('click', () => { if (expanded.has(c.id)) expanded.delete(c.id); else expanded.add(c.id); renderRoster(); });
+        g.type = 'button'; g.className = 'x'; g.textContent = '⚙'; g.title = c === me ? 'Your stats' : 'Bot stats'; g.setAttribute('aria-label', 'Stats of ' + name.textContent);
+        g.setAttribute('aria-expanded', expanded.has(key) ? 'true' : 'false');
+        g.addEventListener('click', () => { if (expanded.has(key)) expanded.delete(key); else expanded.add(key); renderRoster(); });
+        li.append(g);
+      }
+      if (c.bot) {
         const x = document.createElement('button');
-        x.type = 'button'; x.className = 'x'; x.textContent = '✕'; x.title = 'Прибрати бота'; x.setAttribute('aria-label', 'Прибрати ' + name.textContent);
+        x.type = 'button'; x.className = 'x'; x.textContent = '✕'; x.title = 'Remove bot'; x.setAttribute('aria-label', 'Remove ' + name.textContent);
         x.addEventListener('click', () => command({ op: 'rmbot', id: c.id }));
-        li.append(g, x);
+        li.append(x);
       }
       ul.appendChild(li);
-      if (c.bot && expanded.has(c.id)) {
+      if ((c.bot || c === me) && expanded.has(key)) {
         const row = document.createElement('li'); row.className = 'statrow';
         const box = document.createElement('div'); box.className = 'stats';
         const st = c.stats;
-        buildStats(box, st, 'bs-' + c.id + '-', () => scheduleBst(c.id, st));
+        buildStats(box, st, c === me ? 'me-' : 'bs-' + c.id + '-', c === me ? null : () => scheduleBst(c.id, st));
         const all = document.createElement('button');
-        all.type = 'button'; all.textContent = 'Такі самі всім ботам'; all.addEventListener('click', () => command({ op: 'bstall', id: c.id }));
+        all.type = 'button';
+        if (c === me) { all.textContent = 'Back to defaults (20 each)'; all.addEventListener('click', () => { me.stats = mkStats(); me.hp = HP_MAX; renderRoster(); }); }
+        else { all.textContent = 'Same for all bots'; all.addEventListener('click', () => command({ op: 'bstall', id: c.id })); }
         row.append(box, all); ul.appendChild(row);
       }
     });
@@ -1338,11 +1335,11 @@ function hopTime(diff, back, fastDiag) {
   }
   function renderControls() {
     const rows = 1 + others.length;
-    $('roster-count').textContent = rows + ' із ' + MAX_CATS;
+    $('roster-count').textContent = rows + ' of ' + MAX_CATS;
     $('bot-add').disabled = rows >= MAX_CATS || (mode === 'online' && !net.open);
     if (rows >= MAX_CATS) setPlacing(false);
     const run = $('bot-run');
-    run.textContent = cfg.run ? 'Зупинити ботів' : 'Старт ботів';
+    run.textContent = cfg.run ? 'Stop bots' : 'Start bots';
     run.setAttribute('aria-pressed', cfg.run ? 'true' : 'false');
     const nb = cfg.bots.length;
     run.disabled = !nb; $('bot-reset').disabled = !nb;
@@ -1351,8 +1348,8 @@ function hopTime(diff, back, fastDiag) {
   }
   function renderBotState() {
     const nb = cfg.bots.length;
-    $('bot-state').textContent = placing ? 'Натискайте вільні клітинки на полі, щоб ставити ботів. З правої половини стрілка дивиться вправо, з лівої вліво. «Готово» або Esc завершує.'
-      : !nb ? 'Додайте хоча б одного бота.' : cfg.run ? (cfg.go ? 'Боти б\'ють і рухаються.' : 'Старт: зробіть крок від ворогів. Бій почнеться, коли крок зроблять усі, і боти, і гравці.') : 'Боти чекають на старт.';
+    $('bot-state').textContent = placing ? 'Click free cells on the field to place bots. From the right half the arrow points right, from the left half left. “Done” or Esc finishes.'
+      : !nb ? 'Add at least one bot.' : cfg.run ? (cfg.go ? 'The bots are fighting.' : 'Start: take a step away from the enemies. The fight begins when everyone, bots and players, has stepped.') : 'Bots are waiting for the start.';
   }
   $('roster').addEventListener('focusout', () => { setTimeout(() => { const ae = document.activeElement; if (rosterDirty && !(ae && ae.tagName === 'INPUT' && $('roster').contains(ae))) renderRoster(); }, 0); });
   // Only the host changes the setup; everybody else asks it. The host sends the whole setup back to everyone.
@@ -1445,7 +1442,7 @@ function hopTime(diff, back, fastDiag) {
     const cand = others.filter(o => canHit(me, o)).sort((p, q) => ((q.hp > 0) - (p.hp > 0)) || angDiff(me.a, dirTo(p)) - angDiff(me.a, dirTo(q)));
     const tgt = cand[0];
     const q = ++net.q, now = performance.now();
-    if (!tgt) { fx.push({ x: me.x, y: me.y - 76, t: 0.7, text: 'мимо', color: '#e7ecde' }); }   // a swing at nobody is free and is not written to the log
+    if (!tgt) { fx.push({ x: me.x, y: me.y - 76, t: 0.7, text: 'miss', color: '#e7ecde' }); }   // a swing at nobody is free and is not written to the log
     else {
       me.hp = Math.max(0, me.hp - ATK_COST);
       if (tgt.bot && isHost()) applyHitLocal(me, tgt);   // the bot lives here
@@ -1461,12 +1458,12 @@ function hopTime(diff, back, fastDiag) {
     }
     sendNet({ t: 'strike', q, tg: tgt ? tgt.id : null, a: r1(me.a), col: me.col, row: me.row, hit: me.stats.hit });
   }
-  const nameOf = id => id === me.id ? 'Ви' : (others.find(o => o.id === id) ? label(others.find(o => o.id === id)) : '?');
+  const nameOf = id => id === me.id ? 'You' : (others.find(o => o.id === id) ? label(others.find(o => o.id === id)) : '?');
   function showResult(attId, defId, part, dmg, blocked, ko) {
     const d = defId === me.id ? me : others.find(o => o.id === defId);
     const txt = '−' + dmg.toFixed(1);
     if (d) fx.push({ x: d.x, y: d.y - 76, t: 0.9, text: txt, color: '#ff7a6b' });
-    log(nameOf(attId) + ' → ' + nameOf(defId) + ': ' + PART_UA[part] + (blocked ? ' (блок)' : '') + ' ' + txt + (ko ? ' · збито' : ''));
+    log(nameOf(attId) + ' → ' + nameOf(defId) + ': ' + PART_UA[part] + (blocked ? ' (block)' : '') + ' ' + txt + (ko ? ' · knocked out' : ''));
   }
   // Somebody swung at me, or at a bot that this computer runs.
   function onStrike(m) {
@@ -1519,7 +1516,7 @@ function hopTime(diff, back, fastDiag) {
         syncCats(); refreshStatus();
         break;
       }
-      case 'full': setStatus('Кімната заповнена (до 8 гравців). Оберіть інший код.', 'bad'); break;
+      case 'full': setStatus('The room is full (up to 8 players). Choose another code.', 'bad'); break;
       case 'cmd': if (isHost()) hostApply({ op: String(m.op), id: String(m.id), team: m.team, c: m.c, r: m.r, on: m.on, st: m.st, lv: m.lv, from: m.from }); break;
       case 'cfg':
         if (!isHost() && m.cfg && typeof m.cfg === 'object') { cfg = sanitizeCfg(m.cfg); syncCats(); refreshStatus(); }
@@ -1564,7 +1561,7 @@ function hopTime(diff, back, fastDiag) {
         break;
       }
       case 'strike': onStrike(m); break;
-      case 'pong': net.rtt = Date.now() - m.ts; $('net-ping').textContent = 'пінг ' + net.rtt + ' мс'; break;
+      case 'pong': net.rtt = Date.now() - m.ts; $('net-ping').textContent = 'ping ' + net.rtt + ' ms'; break;
       case 'result': {
         const defId = m.def || m.from;
         if (isHost() && m.ok !== false && typeof m.dmg === 'number') { const ab = others.find(x => x.bot && x.id === m.att); if (ab) noteDealt(ab, clamp(m.dmg, 0, 999)); }
@@ -1574,7 +1571,7 @@ function hopTime(diff, back, fastDiag) {
             net.pending.delete(m.q);
             me.hp = Math.min(HP_MAX, me.hp + ATK_COST);
             const o = others.find(x => x.id === p.tg);
-            if (o) { o.hpHold = 0; o.hp = Math.min(HP_MAX, o.hp + p.dmg); fx.push({ x: o.x, y: o.y - 76, t: 0.7, text: 'мимо', color: '#e7ecde' }); }
+            if (o) { o.hpHold = 0; o.hp = Math.min(HP_MAX, o.hp + p.dmg); fx.push({ x: o.x, y: o.y - 76, t: 0.7, text: 'miss', color: '#e7ecde' }); }
           }
           break;
         }
@@ -1611,7 +1608,7 @@ function hopTime(diff, back, fastDiag) {
     syncCats();
     $('m-solo').setAttribute('aria-pressed', 'true'); $('m-online').setAttribute('aria-pressed', 'false');
     $('room-form').hidden = true;
-    setStatus('Гра з ботами. Для гри з друзями оберіть «Онлайн».');
+    setStatus('Playing with bots. Choose “Online” to play with friends.');
   }
   function joinRoom(code) {
     leaveRoom();
@@ -1624,17 +1621,17 @@ function hopTime(diff, back, fastDiag) {
     $('room-form').hidden = false;
     $('room-copy').hidden = false;
     net.room = code;
-    if (!url) { setStatus('Сторінку відкрито як файл. Додайте до адреси ?server=адреса-сервера або відкрийте гру з сервера.', 'bad'); return; }
-    setStatus('Підключення…');
+    if (!url) { setStatus('The page was opened as a file. Add ?server=server-address to the URL, or open the game from the server.', 'bad'); return; }
+    setStatus('Connecting…');
     let ws;
-    try { ws = new WebSocket(url); } catch (e) { setStatus('Не вдалося підключитись.', 'bad'); return; }
+    try { ws = new WebSocket(url); } catch (e) { setStatus('Could not connect.', 'bad'); return; }
     net.ws = ws;
     ws.onmessage = ev => { if (ws !== net.ws) return; let m; try { m = JSON.parse(ev.data); } catch (e) { return; } if (m && typeof m === 'object') onNet(m); };
     ws.onclose = () => {
       if (ws !== net.ws) return;
       clearInterval(net.timer); clearInterval(net.pt); net.open = false; others.length = 0; $('net-ping').textContent = '';
       cfg = { v: 0, seq: 0, run: false, rn: 0, rs: 0, bots: [], teams: {} }; syncCats();
-      setStatus('З\u2019єднання втрачено. Натисніть «Приєднатися», щоб повторити.', 'bad');
+      setStatus('Connection lost. Press “Join” to retry.', 'bad');
     };
   }
   const roomInput = $('room-code');
@@ -1644,13 +1641,13 @@ function hopTime(diff, back, fastDiag) {
     $('room-form').hidden = false;
     $('m-solo').setAttribute('aria-pressed', 'false'); $('m-online').setAttribute('aria-pressed', 'true');
     if (!roomInput.value) roomInput.value = randomCode();
-    if (mode !== 'online') setStatus('Введіть код кімнати або залиште випадковий і надішліть другу посилання. Тоді натисніть «Приєднатися».');
+    if (mode !== 'online') setStatus('Enter a room code, or keep the random one and send your friend the link. Then press “Join”.');
     roomInput.focus();
   });
   $('room-form').addEventListener('submit', e => {
     e.preventDefault();
     const code = roomInput.value.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
-    if (!code) { setStatus('Код кімнати може містити лише літери, цифри, дефіс і підкреслення.', 'bad'); return; }
+    if (!code) { setStatus('The room code may only contain letters, digits, hyphens and underscores.', 'bad'); return; }
     roomInput.value = code;
     joinRoom(code);
     if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
@@ -1658,8 +1655,8 @@ function hopTime(diff, back, fastDiag) {
   $('room-copy').addEventListener('click', () => {
     const u = new URL(location.href); u.searchParams.set('room', roomInput.value.trim().toUpperCase());
     const link = u.toString();
-    const fail = () => setStatus('Скопіюйте посилання вручну: ' + link);
-    try { navigator.clipboard.writeText(link).then(() => setStatus('Посилання скопійовано. Надішліть його другу.', 'ok'), fail); } catch (e) { fail(); }
+    const fail = () => setStatus('Copy the link manually: ' + link);
+    try { navigator.clipboard.writeText(link).then(() => setStatus('Link copied. Send it to your friend.', 'ok'), fail); } catch (e) { fail(); }
   });
   // Your look: thumbnails in the lobby; the choice is kept in this browser and sent to the other players.
   function setSkin(i) {
@@ -1671,7 +1668,7 @@ function hopTime(diff, back, fastDiag) {
   }
   SKINS.forEach((sk, i) => {
     const bt = document.createElement('button'); bt.type = 'button';
-    const name = i === 0 ? 'Чорний' : i === 1 ? 'Білий' : 'Вигляд ' + (i - 1);
+    const name = i === 0 ? 'Black' : i === 1 ? 'White' : 'Look ' + (i - 1);
     bt.title = name; bt.setAttribute('aria-label', name);
     const im = document.createElement('img'); im.src = sk.img.src; im.alt = '';
     bt.appendChild(im); bt.addEventListener('click', () => setSkin(i)); $('skins').appendChild(bt);
@@ -1682,7 +1679,7 @@ function hopTime(diff, back, fastDiag) {
   function setPlacing(on) {
     placing = !!on;
     $('bot-add').setAttribute('aria-pressed', placing ? 'true' : 'false');
-    $('bot-add').textContent = placing ? 'Готово' : 'Додати бота';
+    $('bot-add').textContent = placing ? 'Done' : 'Add bot';
     renderBotState();
     canvas.style.cursor = placing ? 'crosshair' : 'default';
     if (!placing) hover = null;
