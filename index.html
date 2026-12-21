@@ -325,7 +325,7 @@ function hopTime(diff, back, fastDiag) {
     a = norm(a);
     if (-Math.cos(rad(a)) >= -0.001) {
       const down = wrap180(a - 180);
-      if (down >= 28) return 'paws';
+      if (down >= 18) return 'paws';
       if (down >= -3.5) return 'belly';
       if (down >= -6.5) return 'throat';
       return 'face';
