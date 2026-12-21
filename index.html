@@ -262,7 +262,8 @@
   const STAT_DEFS = [['hit', 'Hit'], ['def', 'Defense'], ['aim', 'Aim'], ['back', 'Hind'], ['regen', 'Regen']];
   const mkStats = () => ({ hit: 20, def: 20, aim: 20, back: 20, regen: 20 });
   // Damage in energy points (of 100) with 0 in Hit against a target with 0 in Defense.
-  const MULT = { tail: 3.124, paws: 6.249, back: 9.373, face: 15.622, belly: 18.746, neck: 24.995, throat: 34.368 };
+  // Base damage in energy units (a cat with 0 defense has 100 units): 70/18 * 1:2:3:5:6:8:11, fitted to the sheet (hit 59 vs def 11.3).
+  const MULT = { tail: 3.889, paws: 7.778, back: 11.667, face: 19.444, belly: 23.333, neck: 31.111, throat: 42.778 };
   const PART_UA = { tail: 'Tail', paws: 'Paws', back: 'Back', face: 'Face', belly: 'Belly', neck: 'Neck', throat: 'Throat' };
   const show = { grid: true, ai: true };
   const rad = d => d * Math.PI / 180;
@@ -369,7 +370,7 @@ function hopTime(diff, back, fastDiag) {
     let part = !diag ? (def.col === att.col ? (def.row < att.row ? 'tail' : 'face') : partFor(att.a)) : def.row > att.row ? 'face' : def.col > att.col ? 'paws' : 'tail', blocked = false;
     // Block sends every hit to the paws, except a hit to the tail: the tail takes less than the paws.
     if (def.block && part !== 'tail') { blocked = part !== 'paws'; part = 'paws'; }
-    const dmg = MULT[part] * (1 + att.stats.hit / 50) / (1 + def.stats.def / 50);
+    const dmg = MULT[part] * (1 + att.stats.hit / 100) * 100 / (100 + def.stats.def);
     return { part, blocked, dmg };
   }
   function strike(att, def, who) {
@@ -628,7 +629,7 @@ function hopTime(diff, back, fastDiag) {
       return true;
     }
     c.regenT += dt;
-    if (c.regenT >= 5) { c.regenT -= 5; if (c.hp < HP_MAX) c.hp = Math.min(HP_MAX, c.hp + 6.66 + c.stats.regen * 0.334); }
+    if (c.regenT >= 5) { c.regenT -= 5; if (c.hp < HP_MAX) c.hp = Math.min(HP_MAX, c.hp + (1 + 2 * c.stats.regen / 100) / 12 * 100); }
     return true;
   }
   // How long a hop of this cat in this direction takes, from the angle between the hop and its arrow and from Back.
