@@ -472,7 +472,7 @@ function hopTime(diff, back, fastDiag) {
       g.drawImage(img, -w / 2, -0.5 * H_SPR + bob, w, H_SPR);
     }
     g.restore();
-    if (c.block && c.dead <= 0) {
+    if (c.block && c === me && c.dead <= 0) {   // only the player sees their own block; nobody else's is drawn
       g.save(); g.translate(x, y + 4); g.scale(U, U);
       g.strokeStyle = 'rgba(120,200,255,.85)'; g.lineWidth = 3;
       g.beginPath(); g.arc(0, 0, 46, 0, Math.PI * 2); g.stroke();
@@ -506,7 +506,8 @@ function hopTime(diff, back, fastDiag) {
     const ux = -Math.cos(rad(c.a)), uy = -Math.sin(rad(c.a));
     const px = -uy, py = ux, ARROW_LEN = 36;
     const f = clamp(c.hp / HP_MAX, 0, 1);
-    const GREEN = '#7fe04a', RED = '#e8483c';
+    const KO = c.hp <= 0;   // a knocked-out cat has a plain white arrow, easy to spot
+    const GREEN = '#7fe04a', RED = KO ? '#ffffff' : '#e8483c';
     const x0 = ux * 8, y0 = uy * 8, x1 = ux * ARROW_LEN, y1 = uy * ARROW_LEN;
     const xm = x0 + (x1 - x0) * f, ym = y0 + (y1 - y0) * f;
     g.save();
@@ -529,7 +530,7 @@ function hopTime(diff, back, fastDiag) {
       g.closePath();
     };
     tip(); g.lineWidth = 2.5; g.strokeStyle = 'rgba(0,0,0,.45)'; g.stroke();
-    tip(); g.fillStyle = f >= 0.999 ? GREEN : RED; g.fill();
+    tip(); g.fillStyle = f >= 0.999 && !KO ? GREEN : RED; g.fill();
     g.restore();
   }
 
@@ -778,6 +779,16 @@ function hopTime(diff, back, fastDiag) {
     return dirTo(b, t);
   }
   // Is it worth finishing t off even with little energy: t has clearly less than b, or is nearly out and b is quick on its feet.
+  // Seconds until enemy o stands next to c: all its hops but the last (the cat jumps at once and then waits out the penalty),
+  // the first with its arrow as it is now, the rest with the arrow lined up.
+  function catchTime(o, c) {
+    const n = cheb(o, c) - 1;
+    if (n <= 0) return 0;
+    const dx = Math.sign(c.col - o.col), dy = Math.sign(c.row - o.row);
+    let t = Math.max(0, o.moveCd || 0);
+    if (n >= 2) t += hopInfo(o, dx, dy) + (n - 2) * hopTime(0, o.stats.back, dx && dy);
+    return t;
+  }
   function worthFinishing(b, t, f) {
     if (!t || t.hp <= 0 || f < 0.12 || cheb(t, b) > 2) return false;
     const mobile = (b.stats.back + b.stats.aim) / 100, tf = t.hp / HP_MAX;
@@ -804,13 +815,23 @@ function hopTime(diff, back, fastDiag) {
       for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) if ((i || j) && cellFree(b, c + i, r + j) && foes.every(o => cheb(o, { col: c + i, row: r + j }) > 1)) exits++;
       const edge = (c === 0 || c === COLS - 1 ? 1 : 0) + (r === 0 || r === ROWS - 1 ? 1 : 0);
       let sc = Math.min(dmin, 4) * 3 + exits * 1.1 + Math.random() * 1.6;
-      sc -= edge === 2 ? 7 : edge * 3.2;
-      sc -= 0.5 * Math.hypot(c - (COLS - 1) / 2, (r - (ROWS - 1) / 2) * 1.6);
+      sc -= edge === 2 ? 11 : edge * 5.5;
+      sc -= 0.9 * Math.hypot(c - (COLS - 1) / 2, (r - (ROWS - 1) / 2) * 1.6);   // stay towards the middle: there is room to circle
       if (dmin < 1.5) sc -= 6;
       if (a.trail.includes(c + ',' + r)) sc -= 2.5;
-      if (friends.length) sc -= 0.4 * Math.min(4, Math.min(...friends.map(o => Math.hypot(o.col - c, o.row - r))));
-      for (const o of foes) sc -= 0.2 * exposure(b, c, r, o);
-      sc -= 3 * hopInfo(b, mx, my);
+      if (friends.length) sc -= (a.mode === 'flee' ? 0.7 : 0.4) * Math.min(4, Math.min(...friends.map(o => Math.hypot(o.col - c, o.row - r))));
+      for (const o of foes) sc -= 0.3 * exposure(b, c, r, o);
+      // A hop against the arrow costs up to 1.9 s of standing still afterwards, long enough for a chaser to catch up:
+      // hops along the arrow or across it are worth much more than a hop straight back.
+      sc -= 6 * hopInfo(b, mx, my);
+      // Room to keep running: cells left to the wall in the direction away from the nearest enemy.
+      const nf = foes.reduce((m, o) => Math.hypot(o.col - c, o.row - r) < Math.hypot(m.col - c, m.row - r) ? o : m);
+      const ux = Math.sign(c - nf.col), uy = Math.sign(r - nf.row);
+      let room = 3;
+      if (ux) room = Math.min(room, ux > 0 ? COLS - 1 - c : c);
+      if (uy) room = Math.min(room, uy > 0 ? ROWS - 1 - r : r);
+      sc += 1.2 * room;
+      if (a.plan && a.plan.mx === mx && a.plan.my === my) sc += 1.5;   // do not dither between two directions
       if (!best || sc > best.sc) best = { mx, my, sc, dmin };
     }
     const adjacent = foes.some(o => cheb(o, b) <= 1);
@@ -1060,7 +1081,20 @@ function hopTime(diff, back, fastDiag) {
     const fin = D().finish && worthFinishing(b, t, f);
     // Self-preservation: under 40% energy run and regenerate until 75%, unless there is a weak enemy to finish off.
     // Taking much more than it gives: pull back for a moment.
-    if (a.mode === 'flee') { if (f >= 0.75) a.mode = 'fight'; } else if (f < 0.4) a.mode = 'flee';
+    // Medium and hard do not wait until the enemy is on top of them: a bot that is worse off than an enemy who can reach it soon
+    // starts backing off early (earlier the more mobile it is itself, since it can get away), and one that is quicker than
+    // its pursuer on the way out leaves first.
+    let early = false;
+    if (D().sweep > 0 && a.mode === 'fight' && !fin && f < 0.7) {
+      const mob = (b.stats.back + b.stats.aim) / 100, thr = 0.4 + 0.15 * mob + (cfg.df === 2 ? 0.07 : 0);
+      for (const o of [me, ...others]) {
+        if (!alive(b, o) || !targetable(b, o)) continue;
+        const tf = o.hp / HP_MAX, ct = catchTime(o, b);
+        if (f < thr && tf > f + 0.15 && ct < 1.8) early = true;       // weaker and about to be caught
+        else if (f < 0.6 && tf > f + 0.3 && ct < 1.0) early = true;    // clearly losing and the enemy is almost there
+      }
+    }
+    if (a.mode === 'flee') { if (f >= 0.75) a.mode = 'fight'; } else if (f < 0.4 || early) a.mode = 'flee';
     a.ev = a.ev.filter(e => b.t - e.t < 4);
     const pressure = a.ev.reduce((n, e) => n + e.v, 0);
     if (a.mode === 'fight' && a.regroupT <= 0 && pressure > 26 && f < 0.7) { a.regroupT = 1.6; a.ev.length = 0; a.plan = null; }
@@ -1085,19 +1119,25 @@ function hopTime(diff, back, fastDiag) {
     if ((a.mode === 'flee' && !fin) || a.regroupT > 0) {
       const foes = [me, ...others].filter(o => alive(b, o));
       const dmin = foes.length ? Math.min(...foes.map(o => cheb(o, b))) : 9;
-      if (dmin >= 3 && a.mode === 'flee') {   // far enough: stand still and recover
+      const chasing = foes.some(o => catchTime(o, b) < 1.2 && cheb(o, b) <= 4);
+      if (dmin >= 3 && a.mode === 'flee' && !chasing) {   // far enough and nobody is closing in: stand still and recover
         a.plan = null; stepHop(b, dt);
         const n = foes.sort((p, q) => cheb(p, b) - cheb(q, b))[0];
         if (n) turnTo(b, dirTo(b, n), dt);
         return;
       }
-      if (!a.plan && !b.hop) a.plan = chooseRetreat(b);
+      // The plan is looked at again every 0.25 s and just before the hop: the enemy moves while the arrow turns.
+      a.planT = (a.planT || 0) - dt;
+      if (!b.hop && (!a.plan || a.planT <= 0)) { a.plan = chooseRetreat(b); a.planT = 0.25; }
       if (a.plan) {
-        const { mx, my } = a.plan;
-        turnTo(b, (mx && my) ? (DIAG[mx + ',' + my][0] + DIAG[mx + ',' + my][1]) / 2 : norm(deg(Math.atan2(-my, -mx))), dt);
-        stepHop(b, dt);
-        if (!b.hop && b.moveCd <= 0) { if (tryHop(b, mx, my)) { a.trail.push(b.col + ',' + b.row); if (a.trail.length > 4) a.trail.shift(); } a.plan = null; }
-        return;
+        if (!b.hop && b.moveCd <= 0) a.plan = chooseRetreat(b);
+        if (a.plan) {
+          const { mx, my } = a.plan;
+          turnTo(b, (mx && my) ? (DIAG[mx + ',' + my][0] + DIAG[mx + ',' + my][1]) / 2 : norm(deg(Math.atan2(-my, -mx))), dt);
+          stepHop(b, dt);
+          if (!b.hop && b.moveCd <= 0) { if (tryHop(b, mx, my)) { a.trail.push(b.col + ',' + b.row); if (a.trail.length > 4) a.trail.shift(); } a.plan = null; a.planT = 0; }
+          return;
+        }
       }
     }
     a.plan = null;
